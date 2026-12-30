@@ -838,6 +838,7 @@ main.view-enter .lb-row:nth-child(n+4) { animation-delay: 0.12s; }
 .drop-sheet .icon { width: 56px; height: 56px; margin-bottom: auto; }
 .drop-sheet strong { font: 700 1.7rem/1.1 var(--display); }
 .drop-sheet span { font-size: 1rem; font-weight: 500; }
+.edit-box { background: #f3f6ff; border: 1px solid #aab6e8; border-radius: 6px; padding: 0.4rem 0.55rem; white-space: pre-wrap; min-height: 2.4em; }
 .guides-home { display: grid; gap: 2.5rem; }
 .guides-home h2 { font-size: 1.6rem; margin-bottom: 0.9rem; }
 .guide-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; }

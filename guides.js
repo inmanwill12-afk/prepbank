@@ -209,11 +209,11 @@ window.createGuides = function (deps) {
     if (title && title.value.trim()) guide.title = title.value.trim().slice(0, 120);
     document.querySelectorAll("[data-edit]").forEach((el) => {
       const [p, b] = el.dataset.edit.split("-").map(Number);
-      guide.pages[p].blocks[b].text = el.value;
+      guide.pages[p].blocks[b].text = typed(el);
     });
     document.querySelectorAll("[data-cell]").forEach((el) => {
       const [p, b, y, x] = el.dataset.cell.split("-").map(Number);
-      guide.pages[p].blocks[b].rows[y][x] = el.value;
+      guide.pages[p].blocks[b].rows[y][x] = typed(el);
     });
     g.editing = false; guide.saved = false;
     // Guides opened from the list have no canvases, only stored files, so just update the row
@@ -234,12 +234,27 @@ window.createGuides = function (deps) {
   // **bold** is the only formatting the AI may use; everything else is shown as typed
   const rich = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\[unclear\]/g, '<mark title="PrepBank couldn\'t read this part">[unclear]</mark>');
 
+  // Editing shows bold as bold. On save the box is read back as text, so pasted styling is dropped.
+  const editBox = (kind, key, label, t) => `<div class="edit-box" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${label}" data-${kind}="${key}">${esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</div>`;
+  function typed(box) {
+    const read = (node, bold) => [...node.childNodes].map((n) => {
+      if (n.nodeType === 3) return n.data;
+      if (n.nodeType !== 1 || n.matches("script, style")) return "";
+      if (n.tagName === "BR") return n.nextSibling ? "\n" : ""; // browsers leave a spare <br> at the end
+      const strong = !bold && (/^(B|STRONG)$/.test(n.tagName) || Number(n.style.fontWeight) >= 600 || n.style.fontWeight === "bold");
+      let t = read(n, bold || strong);
+      if (strong) t = t.split("\n").map((line) => line.replace(/^(\s*)(.*?)(\s*)$/, (_, a, m, z) => (m ? `${a}**${m}**${z}` : a + z))).join("\n");
+      return /^(DIV|P|LI)$/.test(n.tagName) && n.previousSibling ? "\n" + t : t;
+    }).join("");
+    return read(box, false).replace(/\u00a0/g, " ");
+  }
+
   function blockHtml(b, p, i) {
     if (b.type === "picture") return b.src
       ? `<figure style="width:${Math.max(30, Math.round((b.share || 1) * 100))}%"><img src="${esc(b.src)}" alt="${esc(b.text || "Picture from the study guide")}" /></figure>`
       : `<p class="help">This picture couldn't be loaded.</p>`;
-    if (b.type === "table") return `<div class="guide-table"><table>${(b.rows || []).map((r, y) => `<tr>${r.map((c, x) => `<td>${g.editing ? `<textarea data-cell="${p}-${i}-${y}-${x}" aria-label="Table cell" rows="2">${esc(c)}</textarea>` : rich(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
-    if (g.editing) return `<textarea data-edit="${p}-${i}" aria-label="Text" rows="${Math.max(1, Math.ceil(b.text.length / 75) + b.text.split("\n").length - 1)}">${esc(b.text)}</textarea>`;
+    if (b.type === "table") return `<div class="guide-table"><table>${(b.rows || []).map((r, y) => `<tr>${r.map((c, x) => `<td>${g.editing ? `${editBox("cell", `${p}-${i}-${y}-${x}`, "Table cell", c)}` : rich(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+    if (g.editing) return editBox("edit", `${p}-${i}`, "Text", b.text);
     if (b.type === "title") return `<h2>${rich(b.text)}</h2>`;
     if (b.type === "heading") return `<h3>${rich(b.text)}</h3>`;
     if (b.type === "item") return `<div class="guide-item" style="margin-left:${Math.min(4, b.level || 0) * 1.6}rem"><span>${esc(b.marker)}</span><p>${rich(b.text)}</p></div>`;
