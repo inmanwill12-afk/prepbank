@@ -70,6 +70,8 @@ The easiest path is via GitHub:
    Environment Variables** and add:
    - `ANTHROPIC_API_KEY` = the key from step 2 (mark it as a secret)
    - `ANTHROPIC_MODEL` (optional) -- see the note below
+   - `ANTHROPIC_VISION_MODEL` (optional) -- reads study guide photos, default
+     `claude-opus-5-6`. Must be Claude 4.7 or later, or pictures are cut out wrong
 4. Deploy. Vercel gives you a URL like `prepbank-yourname.vercel.app` --
    that's the site you share with your school.
 
@@ -156,6 +158,8 @@ paste in rather than a whole file.
 
 PrepBank used to sell a $3/month plan called PrepBank+. It isn't sold anymore, and
 `supabase/009_free_for_everyone.sql` opens every test to every signed-in student.
+
+`supabase/010_photo_study_guides.sql` adds the private table and file storage for study guides made from photos.
 
 `api/portal.js` and `api/stripe-webhook.js` are only kept so anyone who subscribed
 before can still cancel (Settings -> Billing shows up just for them). Once Stripe has

@@ -133,8 +133,9 @@
     state.profile = profile || { id: uid, display_name: state.session.user.email };
     state.subscription = sub || { user_id: uid, status: "free" };
     applyAppearance(state.profile);
-    state.view = "browse";
+    state.view = "guides";
     render();
+    guides.loadList();
     loadClasses();
     loadPins();
   }
@@ -716,8 +717,9 @@
     const name = state.profile ? state.profile.display_name : "";
     const nav = `
       <header class="topbar"><div class="topbar-inner">
-        <a href="#" class="brand" data-action="nav-browse">${brandMark()}<span>PrepBank</span></a>
+        <a href="#" class="brand" data-action="nav-guides">${brandMark()}<span>PrepBank</span></a>
         <nav class="topnav">
+          <button data-action="nav-guides" class="${["guides", "guide"].includes(state.view) ? "active" : ""}">Study guides</button>
           <button data-action="nav-browse" class="${["browse", "class", "build", "test", "quiz", "review", "flashcards"].includes(state.view) ? "active" : ""}">Classes</button>
           <button data-action="nav-mytests" class="${state.view === "mytests" ? "active" : ""}">My tests</button>
           <button data-action="nav-leaderboard" class="${state.view === "leaderboard" ? "active" : ""}">Leaderboard</button>
@@ -729,6 +731,8 @@
       </div></header>`;
     let body = "";
     switch (state.view) {
+      case "guides": body = guides.homeView(); break;
+      case "guide": body = guides.guideView(); break;
       case "browse": body = browseView(); break;
       case "class": body = classView(); break;
       case "build": body = buildView(); break;
@@ -742,7 +746,7 @@
       case "settings": body = settingsView(); break;
       default: body = skeletonRows();
     }
-    const wide = ["browse", "admin", "settings"].includes(state.view);
+    const wide = ["browse", "admin", "settings", "guides", "guide"].includes(state.view);
     return `<div class="shell">${nav}<main class="${wide ? "wide" : ""} ${entering ? "view-enter" : ""}">${body}</main>${footer()}</div>`;
   }
 
@@ -751,7 +755,7 @@
   }
 
   function footer() {
-    return `<footer class="site-footer"><div>${brandMark()} PrepBank</div><p>Made by students at Highland Park High School. Practice tests are AI-generated from material classmates share, so check anything important against your own notes before an exam. Independent student project, not affiliated with Highland Park ISD.</p><nav class="footer-links"><a href="/terms.html">Terms &amp; Privacy</a><a href="mailto:inmanwill12@yahoo.com">Contact</a></nav></footer>`;
+    return `<footer class="site-footer"><div>${brandMark()} PrepBank</div><p>Made by students at Highland Park High School. Study guides are copied by AI, and practice tests are AI-generated from material classmates share, so check anything important against your own notes before an exam. Independent student project, not affiliated with Highland Park ISD.</p><nav class="footer-links"><a href="/terms.html">Terms &amp; Privacy</a><a href="mailto:inmanwill12@yahoo.com">Contact</a></nav></footer>`;
   }
 
   function authScreen(entering) {
@@ -760,14 +764,13 @@
       <header class="topbar"><div class="topbar-inner"><span class="brand">${brandMark()}<span>PrepBank</span></span></div></header>
       <main class="auth-main ${entering ? "view-enter" : ""}">
         <section class="auth-hero">
-          <div class="eyebrow">Highland Park High School &middot; 2026&ndash;27</div>
-          <h1>Practice tests built from what your class is actually learning.</h1>
-          <p class="lede">Share your teacher's study guide once and PrepBank turns it into multiple choice, short answer and flashcards for everyone in that class.</p>
+          <h1>Snap your study guide. Get it back word for word.</h1>
+          <p class="lede">Take photos of any study guide and PrepBank gives you a clean copy with all the text and every picture, ready to read, fix or print.</p>
           <ul class="auth-points">
-            <li>${icon("book")}<span><strong>95 HPHS courses</strong> from English I to AP Physics C</span></li>
-            <li>${icon("timer")}<span><strong>Timed test mode</strong> with AI-graded short answers</span></li>
-            <li>${icon("spark")}<span><strong>Free for everyone</strong>, every test in every class</span></li>
-            <li>${icon("shield")}<span><strong>Official tests</strong> checked and published by PrepBank</span></li>
+            <li>${icon("book")}<span><strong>Every word</strong>, copied exactly and never summarized</span></li>
+            <li>${icon("spark")}<span><strong>Every picture</strong>, cut from your photo and put back in place</span></li>
+            <li>${icon("shield")}<span><strong>Private to you</strong>, saved to your account</span></li>
+            <li>${icon("timer")}<span><strong>Free for everyone</strong>, with practice tests from your classes too</span></li>
           </ul>
         </section>
         <section class="card auth-card">
@@ -1759,6 +1762,7 @@
       const q = state.quiz;
       q.answers[q.questions[q.index]._id] = e.target.value;
     });
+    guides.bind();
     const importEl = document.getElementById("admin-import-text");
     if (importEl) importEl.addEventListener("input", (e) => { state.admin.importText = e.target.value; });
     // Class search re-renders only the results so the input keeps focus while typing
@@ -1795,6 +1799,8 @@
     if (tagEl) tagEl.addEventListener("change", (e) => { state.builder.tag = e.target.checked; });
   }
 
+  const guides = window.createGuides({ sb, state, render, esc, icon, aiFetch, setToast });
+
   document.addEventListener("submit", (e) => {
     if (e.target.id === "auth-form") { e.preventDefault(); handleAuthSubmit(e.target); }
     if (e.target.id === "name-form") { e.preventDefault(); saveDisplayName(e.target.name.value); }
@@ -1830,6 +1836,9 @@
     if (!el) return;
     const action = el.dataset.action;
     switch (action) {
+      case "nav-guides": case "guide-open": case "guide-photos": case "guide-edit": case "guide-cancel-edits":
+      case "guide-save-edits": case "guide-save": case "guide-print": case "guide-delete": case "guide-retry":
+        guides.action(el.dataset.action, el); break;
       case "nav-browse": state.view = "browse"; render(); loadClasses(); break;
       case "signout": handleSignOut(); break;
       case "auth-tab-signin": state.authMode = "signin"; state.authError = null; render(); break;
