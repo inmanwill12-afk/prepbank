@@ -6,8 +6,7 @@ multiple-choice questions, short-answer questions, and flashcards that
 everyone taking that class can practice with.
 
 This is a **real, deployable website** -- not a one-off demo. It has actual
-accounts, a shared database, and a placeholder "subscription" you can wire
-up to real payments later. You'll need to create two free accounts and
+accounts and a shared database, and it is free for every student. You'll need to create two free accounts and
 paste a couple of keys in -- about 15 minutes, no cost to start.
 
 ## How it fits together
@@ -20,9 +19,8 @@ paste a couple of keys in -- about 15 minutes, no cost to start.
   generate questions and grade short answers. It's separate from the rest
   of the site specifically so your Claude API key never reaches the browser.
 - **Row Level Security (RLS)** rules in `supabase/schema.sql` are what
-  actually enforce who can read and write what -- for example, "a locked
-  test's questions are only readable by someone with an active
-  subscription." This runs on Supabase's servers, so it can't be bypassed
+  actually enforce who can read and write what -- for example, "only
+  signed-in students can open tests." This runs on Supabase's servers, so it can't be bypassed
   from the browser.
 
 ## 1. Create your Supabase project (free)
@@ -91,9 +89,7 @@ if you want a different one.
 ## 4. Try it
 
 Open your Vercel URL, create an account, add a class, paste in a real
-study guide, and generate a test. The first test added to each class is
-always free for everyone; anything after that is gated behind
-"PrepBank+," which right now just has a demo "Unlock" button.
+study guide, and generate a test. Every test is free for everyone.
 
 ## 5. Make yourself an admin
 
@@ -107,7 +103,7 @@ After you've signed up on the live site, uncomment it, swap in the email
 you signed up with, and run it in the Supabase SQL Editor. Reload the
 site and you'll see an **Admin** tab in the top bar. From there you can:
 
-- toggle any test between free and PrepBank+
+- mark tests as Official
 - delete a bad test or an entire class
 - **import a test I (Claude) generate for you in chat**, instead of using
   the paste-and-generate flow on the site itself
@@ -124,7 +120,6 @@ page's importer expects:
   "className": "AP World History - Mr. Diaz",
   "subject": "AP World History",
   "title": "Unit 3 Practice Test",
-  "isFree": false,
   "mc": [{"prompt": "...", "choices": ["...", "...", "...", "..."], "correctIndex": 0, "explanation": "..."}],
   "short": [{"prompt": "...", "answer": "...", "acceptableKeywords": ["...", "..."]}],
   "flashcards": [{"term": "...", "definition": "..."}]
@@ -157,22 +152,21 @@ replace its contents, and commit. That's it; Vercel takes it from there.
 For a really small change I can usually give you the exact lines to
 paste in rather than a whole file.
 
-## Payments: PrepBank+ ($3/month with Stripe)
+## PrepBank is free
 
-The code is already in place: `api/checkout.js`, `api/stripe-webhook.js`, `api/portal.js` and `api/_lib.js`. The price is built into the checkout, so you don't have to create a product in Stripe. To turn it on:
+PrepBank used to sell a $3/month plan called PrepBank+. It isn't sold anymore, and
+`supabase/009_free_for_everyone.sql` opens every test to every signed-in student.
 
-1. **Create a Stripe account** at stripe.com (the account holder must be 18+). Start in **Test mode** (toggle at the top of the dashboard).
-2. **Secret key:** Developers -> API keys -> copy the **Secret key** (`sk_test_...`). In Vercel -> Settings -> Environment Variables, add `STRIPE_SECRET_KEY`.
-3. **Webhook:** Developers -> Webhooks -> Add endpoint:
-   - URL: `https://prepbank.vercel.app/api/stripe-webhook`
-   - Events: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`
-   - Copy the **Signing secret** (`whsec_...`) into a Vercel variable named `STRIPE_WEBHOOK_SECRET`.
-4. **Supabase secret key:** Supabase -> Project Settings -> API Keys -> **Secret keys** -> copy it into a Vercel variable named `SUPABASE_SERVICE_ROLE_KEY`. The webhook uses it to turn PrepBank+ on after someone pays. Never put it in `config.js`.
-5. **Customer portal** (so people can cancel): Stripe -> Settings -> Billing -> Customer portal -> click **Save/Activate**.
-6. Redeploy in Vercel (Deployments -> ... -> Redeploy), then test with card `4242 4242 4242 4242`, any future date and any CVC.
-7. When it works, switch Stripe to **Live mode**, repeat steps 2-3 with the live keys, and redeploy.
+`api/portal.js` and `api/stripe-webhook.js` are only kept so anyone who subscribed
+before can still cancel (Settings -> Billing shows up just for them). Once Stripe has
+no active subscriptions, both files and the `STRIPE_*` variables in Vercel can be deleted.
 
-Optional: `PREPBANK_PRICE_CENTS` changes the price (default `300` = $3.00).
+### Daily AI limits
+
+Each student gets a set number of AI requests per day (`DAILY_LIMITS` at the top of
+`api/ai.js`): 10 generated tests, 20 quality reviews and 60 rounds of grading. Admins
+aren't limited. This needs upgrade 9 and the `SUPABASE_SERVICE_ROLE_KEY` variable in
+Vercel. Without them the AI still works, but the limit is off.
 
 ## Classes
 
@@ -180,20 +174,6 @@ Optional: `PREPBANK_PRICE_CENTS` changes the price (default `300` = $3.00).
 
 ## What's a placeholder right now
 
-- **Payments.** The subscription is a single `status` column
-  (`free`/`active`) in the `subscriptions` table. The "Unlock" button in
-  the app (`demoUnlock()` in `app.js`) just flips it to `active` directly
-  -- no money changes hands. When you're ready to charge:
-  1. Set up a [Stripe](https://stripe.com) account and a Checkout page or
-     Payment Link for your subscription price.
-  2. **Important:** Stripe requires the account holder to be 18+, or the
-     account to be set up under a registered business (sometimes with a
-     parent/guardian). Worth sorting out before you tell people it's a
-     paid product.
-  3. Add a Stripe webhook (a small addition to `/api`) that listens for
-     successful payments and updates the same `subscriptions` row --
-     everything else in the app (the RLS rules, the lock icons) already
-     reads that column, so nothing else needs to change.
 - **"My school."** There's currently no check that a signup is actually
   from your school -- anyone with the link can create an account. An easy
   first step is restricting signup to email addresses ending in your
@@ -211,7 +191,7 @@ Optional: `PREPBANK_PRICE_CENTS` changes the price (default `300` = $3.00).
 - `api/ai.js` -- the only server-side code; calls Claude to generate
   questions and grade short answers.
 - `supabase/schema.sql` -- database tables and the security rules that
-  enforce the free/paid split.
+  protect accounts and tests.
 - `config.js` -- your Supabase URL/key (public, safe to commit).
 
 If something breaks after deploying, the browser's console (right-click
