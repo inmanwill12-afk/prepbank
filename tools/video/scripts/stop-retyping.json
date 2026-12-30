@@ -1,0 +1,14 @@
+{
+  "title": "stop retyping your study guide",
+  "titleSeconds": 5,
+  "scenes": [
+    { "show": "photo", "image": "paper", "say": "Your teacher hands you this.", "seconds": 1.9, "from": { "zoom": 1.25, "turn": -6 }, "to": { "zoom": 1.05, "turn": -2 } },
+    { "show": "phone", "image": "home", "say": "Don't retype it. Take a picture.", "seconds": 2.5, "tap": { "x": 0.5, "y": 0.74 } },
+    { "show": "scan", "image": "paper", "say": "PrepBank copies every single word", "seconds": 2.6 },
+    { "show": "phone", "image": "guide", "say": "exactly how it's written.", "seconds": 2.2, "scroll": [0.0, 0.18] },
+    { "show": "photo", "image": "picture", "fit": "card", "say": "Even the pictures come with it.", "seconds": 2.3, "from": { "zoom": 0.9, "turn": 3 }, "to": { "zoom": 1.02, "turn": -1 } },
+    { "show": "phone", "image": "edit", "say": "See a mistake? Fix it right there.", "seconds": 2.5, "scroll": [0.24, 0.3] },
+    { "show": "phone", "image": "guide", "say": "Then print it or study it.", "seconds": 2.2, "scroll": [0.1, 0.2] },
+    { "show": "end", "headline": "Free for every student", "url": "prepbank.vercel.app", "say": "Totally free. No download.", "seconds": 2.6 }
+  ]
+}

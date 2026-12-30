@@ -1,0 +1,5 @@
+node_modules/
+tests/out/
+tools/video/out/
+.DS_Store
+.env*

@@ -198,6 +198,11 @@ Vercel. Without them the AI still works, but the limit is off.
   protect accounts and tests.
 - `config.js` -- your Supabase URL/key (public, safe to commit).
 
+- `tests/` -- clicks through the whole site with a pretend database and AI
+  (`npm test`) and measures the design (`npm run audit`).
+- `tools/video/` -- makes short vertical videos from a script file.
+- `docs/` -- the design and video rules. `.claude/skills/` -- playbooks Claude follows.
+
 If something breaks after deploying, the browser's console (right-click
 -> Inspect -> Console) and Vercel's function logs (Project -> Deployments
 -> the function) are the first places to look -- bring me the error and

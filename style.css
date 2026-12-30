@@ -13,15 +13,15 @@
   --surface-3: #e5eaf2;
   --ink: #0e1a33;
   --ink-soft: #55617a;
-  --ink-faint: #8792a7;
+  --ink-faint: #626d83;
   --line: #dde3ec;
   --line-strong: #c8d1de;
   --brand: #1b3fa6;
   --brand-hover: #16358e;
   --brand-ink: #ffffff;
   --brand-soft: #e8eefc;
-  --gold: #b9820f;
-  --gold-hover: #a57309;
+  --gold: #8a5d06;
+  --gold-hover: #754e03;
   --gold-ink: #ffffff;
   --gold-soft: #fbf2de;
   --good: #16784c;
@@ -51,7 +51,7 @@
     --surface-3: #1e2944;
     --ink: #e8edf6;
     --ink-soft: #9ba7be;
-    --ink-faint: #6c7892;
+    --ink-faint: #909bb1;
     --line: #222d46;
     --line-strong: #2f3c5a;
     --brand: #7f9dff;
@@ -79,7 +79,7 @@
     --surface-3: #1e2944;
     --ink: #e8edf6;
     --ink-soft: #9ba7be;
-    --ink-faint: #6c7892;
+    --ink-faint: #909bb1;
     --line: #222d46;
     --line-strong: #2f3c5a;
     --brand: #7f9dff;
@@ -178,7 +178,7 @@ main.wide { max-width: 1160px; }
 .site-footer .logo { width: 20px; height: 20px; }
 .site-footer p { max-width: 70ch; }
 .footer-links { display: flex; gap: 1rem; margin-left: auto; white-space: nowrap; }
-.footer-links a { color: var(--ink-soft); font-weight: 600; text-decoration: none; }
+.footer-links a { display: inline-block; padding: 0.35rem 0; color: var(--ink-soft); font-weight: 600; text-decoration: none; }
 .footer-links a:hover { color: var(--brand); text-decoration: underline; }
 
 /* ---------- Buttons ---------- */
@@ -195,8 +195,8 @@ main.wide { max-width: 1160px; }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); box-shadow: 0 1px 0 rgba(255,255,255,0.12) inset, var(--shadow-sm); }
 .btn.primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--brand) 60%, transparent); }
-.btn.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
-.btn.gold:hover { background: var(--gold-hover); border-color: var(--gold-hover); box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--gold) 60%, transparent); }
+.btn.gold { background: #ffd84d; border-color: #ffd84d; color: #1a1a2e; }
+.btn.gold:hover { background: #ffcd1f; border-color: #ffcd1f; }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--ink-soft); }
 .btn.ghost:hover { background: var(--surface-2); color: var(--ink); }
 .btn.danger { background: transparent; border-color: color-mix(in srgb, var(--bad) 40%, transparent); color: var(--bad); }
@@ -658,7 +658,7 @@ main.view-enter .catalog-group:nth-child(n+4) { animation-delay: 0.18s; }
   .brand span:last-child { display: none; }
 }
 @media (max-width: 640px) {
-  .user-chip { display: none; }
+  .user-chip .user-name { display: none; }
   .topnav { min-width: 0; }
   .top-right { gap: 0.35rem; }
 }
@@ -862,7 +862,7 @@ main.view-enter .lb-row:nth-child(n+4) { animation-delay: 0.12s; }
 .sheet p { white-space: pre-wrap; }
 .sheet figure { margin: 0.5rem 0; } .sheet figure img { width: 100%; display: block; }
 .sheet mark { background: #ffe58a; color: inherit; }
-.sheet textarea { width: 100%; min-height: 0; font: inherit; background: #f3f6ff; border: 1px solid #aab6e8; border-radius: 6px; padding: 0.4rem 0.55rem; resize: vertical; }
+.sheet textarea { color: inherit; width: 100%; min-height: 0; font: inherit; background: #f3f6ff; border: 1px solid #aab6e8; border-radius: 6px; padding: 0.4rem 0.55rem; resize: vertical; }
 .guide-item { display: grid; grid-template-columns: minmax(1.4rem, auto) minmax(0, 1fr); gap: 0.55rem; }
 .guide-hand { color: #1f3fb5; }
 .guide-table { overflow-x: auto; } .guide-table table { border-collapse: collapse; width: 100%; } .guide-table td { border: 1px solid #8b90a0; padding: 0.45rem 0.6rem; vertical-align: top; }
@@ -872,6 +872,14 @@ main.view-enter .lb-row:nth-child(n+4) { animation-delay: 0.12s; }
   .drop-desk, .guide-page.with-photo { grid-template-columns: minmax(0, 1fr); }
   .drop-sheet { min-height: 230px; }
   .guide-bar { position: static; }
+}
+/* Phones: thumb-sized controls, and text boxes big enough that iPhones don't zoom in on tap */
+@media (max-width: 760px) {
+  input[type="text"], input[type="email"], input[type="password"], input[type="number"], select, textarea, .searchbox input, .searchbox.compact input { font-size: 16px; }
+  .btn, .btn.small, .topnav button, .seg button, .dept-item, .swatch, .pin-btn, .crumbs button { min-height: 44px; }
+  .pin-btn.compact { min-width: 44px; justify-content: center; }
+  .brand, button.user-chip { min-height: 44px; }
+  .top-right { margin-left: auto; }
 }
 @media print {
   .topbar, .site-footer, .guide-bar, .guide > .btn, .guide-photo, .error-box, #toast { display: none !important; }

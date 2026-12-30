@@ -51,6 +51,7 @@
     authMode: "signin",
     authError: null,
     authBusy: false,
+    authDraft: { email: "", name: "" }, // keeps what was typed when the form redraws
     classes: [],
     classesLoaded: false,
     classCounts: {},
@@ -133,6 +134,7 @@
     state.profile = profile || { id: uid, display_name: state.session.user.email };
     state.subscription = sub || { user_id: uid, status: "free" };
     applyAppearance(state.profile);
+    state.authDraft = { email: "", name: "" };
     state.view = "guides";
     render();
     guides.loadList();
@@ -268,6 +270,7 @@
     const email = form.email.value.trim();
     const password = form.password.value;
     const displayName = form.display_name ? form.display_name.value.trim() : "";
+    state.authDraft = { email, name: displayName };
     state.authBusy = true;
     render();
     try {
@@ -682,6 +685,7 @@
     const entering = key !== lastViewKey;
     lastViewKey = key;
     app.innerHTML = shell(entering);
+    if (entering) window.scrollTo(0, 0); // a new screen starts at the top, not where the last one was scrolled
     attachDynamicListeners();
     afterRender(entering);
   }
@@ -781,8 +785,8 @@
           <h2>${signup ? "Create your account" : "Welcome back"}</h2>
           ${state.authError ? `<div class="error-box">${esc(state.authError)}</div>` : ""}
           <form id="auth-form">
-            ${signup ? `<div class="field"><label for="display_name">Your name</label><input type="text" id="display_name" name="display_name" placeholder="How classmates will see you" required /></div>` : ""}
-            <div class="field"><label for="email">School email</label><input type="email" id="email" name="email" autocomplete="email" required /></div>
+            ${signup ? `<div class="field"><label for="display_name">Your name</label><input type="text" id="display_name" name="display_name" placeholder="How classmates will see you" value="${esc(state.authDraft.name)}" required /></div>` : ""}
+            <div class="field"><label for="email">School email</label><input type="email" id="email" name="email" autocomplete="email" value="${esc(state.authDraft.email)}" required /></div>
             <div class="field"><label for="password">Password</label><input type="password" id="password" name="password" minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" required /></div>
             <button class="btn primary block lg" type="submit" ${state.authBusy ? "disabled" : ""}>${state.authBusy ? '<span class="spinner"></span> Please wait' : signup ? "Create account" : "Sign in"}</button>
           </form>
@@ -1970,10 +1974,15 @@
   // ---------------------------------------------------------------------
 
   sb.auth.onAuthStateChange((_event, session) => {
+    // Supabase repeats this event when the login refreshes or the student comes back from
+    // another tab or app. Only a different student should reload everything.
+    const sameStudent = session && state.session && state.profile && session.user.id === state.session.user.id;
     state.session = session;
+    if (sameStudent) return;
     if (session) {
       loadAfterAuth();
     } else {
+      state.profile = null;
       state.view = "auth";
       render();
     }
