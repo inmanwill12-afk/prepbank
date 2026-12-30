@@ -118,7 +118,7 @@ window.createGuides = function (deps) {
   async function addFiles(files) {
     if (!files.length) return;
     const guide = { id: crypto.randomUUID(), title: "", pages: [], saved: false, saving: false, opening: true };
-    g.current = guide; g.editing = false; g.showPhotos = false;
+    g.current = guide; g.editing = false; g.showPhotos = false; pack.reset();
     state.view = "guide"; render();
     const problems = [];
     for (const file of files) {
@@ -162,7 +162,7 @@ window.createGuides = function (deps) {
         for (const [j, b] of p.blocks.entries()) if (b.blob && !b.path) b.path = await put(`${dir}/page-${i}-picture-${j}.jpg`, b.blob);
         pages.push({ photo: p.photoPath, blocks: p.blocks.map(({ blob, src, ...rest }) => rest) });
       }
-      const { error } = await sb.from("guides").upsert({ id: guide.id, user_id: state.session.user.id, title: guide.title, page_count: pages.length, pages });
+      const { error } = await sb.from("guides").upsert({ id: guide.id, user_id: state.session.user.id, title: guide.title, page_count: pages.length, pages, pack: guide.pack || null });
       if (error) throw error;
       guide.saved = true;
     } catch (e) {
@@ -179,15 +179,15 @@ window.createGuides = function (deps) {
   }
 
   async function open(id) {
-    g.current = { id, title: "", pages: [], opening: true, saved: true }; g.editing = false; g.showPhotos = false;
+    g.current = { id, title: "", pages: [], opening: true, saved: true }; g.editing = false; g.showPhotos = false; pack.reset();
     state.view = "guide"; render();
     const guide = g.current;
-    const { data, error } = await sb.from("guides").select("id, title, pages").eq("id", id).maybeSingle();
+    const { data, error } = await sb.from("guides").select("id, title, pages, pack").eq("id", id).maybeSingle();
     if (error || !data) { setToast("That guide couldn't be opened. Try again."); state.view = "guides"; render(); return; }
     const paths = data.pages.flatMap((p) => [p.photo, ...p.blocks.map((b) => b.path)]).filter(Boolean);
     const { data: signed } = paths.length ? await sb.storage.from("guides").createSignedUrls(paths, 21600) : { data: [] };
     const url = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));
-    guide.title = data.title; guide.opening = false;
+    guide.title = data.title; guide.pack = data.pack || null; guide.opening = false;
     guide.pages = data.pages.map((p) => ({ status: "done", photoPath: p.photo, photo: url[p.photo], blocks: p.blocks.map((b) => (b.path ? { ...b, src: url[b.path] } : b)) }));
     paint(guide);
   }
@@ -273,16 +273,19 @@ window.createGuides = function (deps) {
       <article class="sheet">${body}</article></section>`;
   }
 
+  const pack = window.createPack({ sb, render, esc, icon, aiFetch, rich, blockHtml, guideNow: () => (state.view === "guide" ? g.current : null) });
+
   function guideView() {
     const c = g.current;
     if (!c) return homeView();
     const done = c.pages.filter((p) => p.status === "done").length, busy = c.opening || c.pages.some((p) => ["waiting", "reading"].includes(p.status));
+    const copy = pack.ui.tab === "copy" || busy || !done;
     const status = c.opening ? "Opening" : busy ? `${done} of ${c.pages.length} pages ready` : c.saving ? "Saving" : c.saved ? "Saved" : "";
     return `<div class="guide">
       <div class="guide-bar">
         <button class="btn" data-action="nav-guides">${icon("back")}Study guides</button>
         <span class="guide-status" role="status">${status}</span>
-        ${!busy && done ? (g.editing
+        ${!busy && done && copy ? (g.editing
           ? `<button class="btn primary" data-action="guide-save-edits">Save changes</button><button class="btn" data-action="guide-cancel-edits">Cancel</button>`
           : `<button class="btn" data-action="guide-photos" aria-pressed="${g.showPhotos}">${g.showPhotos ? "Hide photos" : "Compare with photos"}</button>
              <button class="btn" data-action="guide-edit">Fix a mistake</button>
@@ -291,8 +294,9 @@ window.createGuides = function (deps) {
       ${c.problem ? `<div class="error-box">${esc(c.problem)}</div>` : ""}
       ${c.saveError ? `<div class="error-box">${esc(c.saveError)} <button class="btn small" data-action="guide-save">Save again</button></div>` : ""}
       ${g.editing ? `<label for="guide-title">Name of this guide</label><input id="guide-title" type="text" value="${esc(c.title)}" />` : `<h1>${esc(c.title || "Reading your photos")}</h1>`}
-      ${c.pages.map((p, i) => pageHtml(p, i, c.pages.length)).join("")}
-      ${!busy && c.saved && !g.editing ? `<button class="btn danger" data-action="guide-delete">Delete this guide</button>` : ""}
+      ${!busy && done && !g.editing ? pack.tabs() : ""}
+      ${copy ? c.pages.map((p, i) => pageHtml(p, i, c.pages.length)).join("") : pack.view(c)}
+      ${!busy && c.saved && copy && !g.editing ? `<button class="btn danger" data-action="guide-delete">Delete this guide</button>` : ""}
     </div>`;
   }
 
@@ -339,7 +343,7 @@ window.createGuides = function (deps) {
       case "guide-save": save(c); break;
       case "guide-print": window.print(); break;
       case "guide-delete": remove(); break;
-      case "guide-retry": readPage(c, c.pages[Number(el.dataset.page)]).then(() => save(c)); break;
+      case "guide-retry": c.pack = null; readPage(c, c.pages[Number(el.dataset.page)]).then(() => save(c)); break;
     }
   }
 
