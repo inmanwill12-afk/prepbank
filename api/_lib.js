@@ -5,7 +5,6 @@
 //   STRIPE_SECRET_KEY          sk_live_... or sk_test_...   (secret)
 //   STRIPE_WEBHOOK_SECRET      whsec_...                    (secret)
 //   SUPABASE_SERVICE_ROLE_KEY  Supabase "secret" key (sb_secret_...)  (secret)
-//   PREPBANK_PRICE_CENTS       optional, default 300 ($3.00/month)
 //   SITE_URL                   optional, default https://prepbank.vercel.app
 
 const crypto = require("crypto");
@@ -13,7 +12,6 @@ const crypto = require("crypto");
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://zignzktrjsiklwepuhom.supabase.co";
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "sb_publishable_XH-grmaO8yT9gqgDf5__FQ_pAL0Zo2r";
 const SITE_URL = (process.env.SITE_URL || "https://prepbank.vercel.app").replace(/\/$/, "");
-const PRICE_CENTS = parseInt(process.env.PREPBANK_PRICE_CENTS || "300", 10);
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
@@ -97,5 +95,5 @@ function verifyStripeSignature(rawBody, header, secret, toleranceSec = 300) {
 }
 
 module.exports = {
-  SITE_URL, PRICE_CENTS, readRawBody, readJson, getUser, adminDb, stripe, verifyStripeSignature, formEncode,
+  SITE_URL, readRawBody, readJson, getUser, adminDb, stripe, verifyStripeSignature, formEncode,
 };

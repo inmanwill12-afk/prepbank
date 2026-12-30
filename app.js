@@ -75,13 +75,10 @@
       error: null,
       saving: false,
       official: true,
-      access: "plus",
       unit: "auto",
     },
     quiz: null,
-    checkoutBusy: false,
     flash: null,
-    subscribeOpen: false,
     subscribeBusy: false,
     toast: null,
     admin: {
@@ -140,29 +137,6 @@
     render();
     loadClasses();
     loadPins();
-    handleCheckoutReturn();
-  }
-
-  async function refreshSubscription() {
-    const { data } = await sb.from("subscriptions").select("*").eq("user_id", state.profile.id).maybeSingle();
-    if (data) state.subscription = data;
-    return data;
-  }
-
-  // Back from Stripe Checkout: the webhook may take a few seconds to land.
-  async function handleCheckoutReturn() {
-    const params = new URLSearchParams(location.search);
-    const result = params.get("checkout");
-    if (!result) return;
-    history.replaceState(null, "", location.pathname);
-    if (result === "cancel") { setToast("Checkout canceled -- you weren't charged."); return; }
-    setToast("Payment received! Turning on PrepBank+...");
-    for (let i = 0; i < 10; i++) {
-      const sub = await refreshSubscription();
-      if (sub && sub.status === "active") { render(); setToast("Welcome to PrepBank+! Every test is unlocked."); return; }
-      await new Promise((r) => setTimeout(r, 2000));
-    }
-    setToast("Payment went through, but PrepBank+ is still activating. Refresh in a minute.");
   }
 
   async function loadClasses() {
@@ -190,8 +164,8 @@
       sb.rpc("class_test_list", { p_class: cls.id }),
     ]);
     if (state.currentClass !== cls) return;
-    // Tests this student can't open yet (PrepBank+) come back from the listing
-    // with counts only, so they still show up with a lock.
+    // Any test the database didn't return in full still shows up from the
+    // listing, with counts only.
     const readable = new Map((data || []).map((t) => [t.id, t]));
     const stubs = (listing || []).filter((t) => !readable.has(t.id)).map((t) => ({
       ...t,
@@ -261,7 +235,7 @@
         class_id: cls.id,
         title: parsed.title || parsed.className + " Practice Test",
         created_by: state.profile.id,
-        is_free: !!parsed.isFree,
+        is_free: true,
         is_official: parsed.isOfficial !== false,
         unit: Number.isInteger(parsed.unit) ? parsed.unit : null,
         question_count: mcAndShort.length,
@@ -282,16 +256,6 @@
 
   function isSubscribed() {
     return !!(state.subscription && state.subscription.status === "active");
-  }
-
-  function hasPlus() {
-    return isSubscribed() || isAdmin() || !!(state.profile && state.profile.is_premium);
-  }
-
-  function testIsLocked(test) {
-    if (test.is_free || hasPlus()) return false;
-    if (state.profile && test.created_by === state.profile.id) return false;
-    return !isSubscribed();
   }
 
   // ---------------------------------------------------------------------
@@ -458,8 +422,7 @@
         class_id: state.currentClass.id,
         title: title || "Practice test",
         created_by: state.profile.id,
-        // Admins choose free vs PrepBank+. For students, the first test in a class is free to try.
-        is_free: admin ? b.access === "free" : state.tests.length === 0,
+        is_free: true, // every test on PrepBank is free
         is_official: admin && !!b.official,
         is_tag: !!(state.currentClass.has_tag && b.tag),
         unit: /^\d+$/.test(String(b.unit)) ? Number(b.unit) : null,
@@ -491,7 +454,7 @@
   // ---------------------------------------------------------------------
 
   function startQuiz(test, mode) {
-    if (test.preview_only) { openClass(state.currentClass); return; }
+    if (test.preview_only) { setToast("This test couldn't load. Refresh the page and try again."); return; }
     const questions = (test.questions || []).map((q, i) => ({ ...q, _id: "q" + i }));
     if (questions.length === 0) { setToast("This test has no multiple-choice or short-answer questions yet."); return; }
     const mcCount = questions.filter((q) => q.type === "mc").length;
@@ -626,7 +589,7 @@
   }
 
   function startFlashcards(test) {
-    if (test.preview_only) { openClass(state.currentClass); return; }
+    if (test.preview_only) { setToast("This test couldn't load. Refresh the page and try again."); return; }
     const cards = test.flashcards || [];
     if (cards.length === 0) { setToast("This test has no flashcards."); return; }
     state.flash = { test, cards, order: cards.map((_, i) => i), index: 0, flipped: false, know: 0, learning: 0, done: {} };
@@ -635,7 +598,7 @@
   }
 
   // ---------------------------------------------------------------------
-  // Subscription (placeholder -- swap for real Stripe later, see README)
+  // Server calls (AI, and billing for anyone who subscribed before PrepBank was free)
   // ---------------------------------------------------------------------
 
   // Calls our /api/ai function as the signed-in user. If the login token has
@@ -703,7 +666,6 @@
   // Animation bookkeeping: only play entrance animations when the screen
   // actually changes, not on every re-render.
   let lastViewKey = null;
-  let lastModalOpen = false;
   let lastFlashIndex = null;
   let lastProgress = 0;
 
@@ -719,7 +681,6 @@
     const entering = key !== lastViewKey;
     lastViewKey = key;
     app.innerHTML = shell(entering);
-    lastModalOpen = !!state.subscribeOpen;
     attachDynamicListeners();
     afterRender(entering);
   }
@@ -753,7 +714,6 @@
   function shell(entering) {
     if (!state.session) return authScreen(entering);
     const name = state.profile ? state.profile.display_name : "";
-    const planLabel = isAdmin() ? "Admin" : hasPlus() ? "PrepBank+" : "Upgrade";
     const nav = `
       <header class="topbar"><div class="topbar-inner">
         <a href="#" class="brand" data-action="nav-browse">${brandMark()}<span>PrepBank</span></a>
@@ -764,7 +724,6 @@
           ${isAdmin() ? `<button data-action="nav-admin" class="${state.view === "admin" ? "active" : ""}">Admin</button>` : ""}
         </nav>
         <div class="top-right">
-          <button class="plan-pill ${hasPlus() ? "plus" : ""}" data-action="open-subscribe">${hasPlus() ? icon("spark") : ""}${planLabel}</button>
           <button class="user-chip ${state.view === "settings" ? "active" : ""}" data-action="nav-settings" title="Settings">${avatarHtml(state.profile, 30)}<span class="user-name">${esc(name)}</span>${icon("gear", "gear")}</button>
         </div>
       </div></header>`;
@@ -784,8 +743,7 @@
       default: body = skeletonRows();
     }
     const wide = ["browse", "admin", "settings"].includes(state.view);
-    return `<div class="shell">${nav}<main class="${wide ? "wide" : ""} ${entering ? "view-enter" : ""}">${body}</main>${footer()}</div>
-      ${state.subscribeOpen ? subscribeModal(!lastModalOpen) : ""}`;
+    return `<div class="shell">${nav}<main class="${wide ? "wide" : ""} ${entering ? "view-enter" : ""}">${body}</main>${footer()}</div>`;
   }
 
   function skeletonRows() {
@@ -793,7 +751,7 @@
   }
 
   function footer() {
-    return `<footer class="site-footer"><div>${brandMark()} PrepBank</div><p>Made by students at Highland Park High School. Practice tests are AI-generated from material classmates share, so check anything important against your own notes before an exam. Independent student project, not affiliated with Highland Park ISD.</p><nav class="footer-links"><a href="/terms.html">Terms &amp; Privacy</a><a href="/terms.html#billing">Refunds</a><a href="mailto:inmanwill12@yahoo.com">Contact</a></nav></footer>`;
+    return `<footer class="site-footer"><div>${brandMark()} PrepBank</div><p>Made by students at Highland Park High School. Practice tests are AI-generated from material classmates share, so check anything important against your own notes before an exam. Independent student project, not affiliated with Highland Park ISD.</p><nav class="footer-links"><a href="/terms.html">Terms &amp; Privacy</a><a href="mailto:inmanwill12@yahoo.com">Contact</a></nav></footer>`;
   }
 
   function authScreen(entering) {
@@ -808,6 +766,7 @@
           <ul class="auth-points">
             <li>${icon("book")}<span><strong>95 HPHS courses</strong> from English I to AP Physics C</span></li>
             <li>${icon("timer")}<span><strong>Timed test mode</strong> with AI-graded short answers</span></li>
+            <li>${icon("spark")}<span><strong>Free for everyone</strong>, every test in every class</span></li>
             <li>${icon("shield")}<span><strong>Official tests</strong> checked and published by PrepBank</span></li>
           </ul>
         </section>
@@ -947,20 +906,18 @@
   }
 
   function testRow(t, best) {
-    const locked = testIsLocked(t);
     const author = t.profiles && t.profiles.display_name;
     const fc = (t.flashcards || []).length;
-    return `<div class="test-row ${t.is_official ? "official" : "student"} ${locked ? "locked" : ""}" role="button" tabindex="0" data-action="open-test" data-id="${t.id}">
+    return `<div class="test-row ${t.is_official ? "official" : "student"}" role="button" tabindex="0" data-action="open-test" data-id="${t.id}">
       <span class="tr-main">
         <span class="test-badges">
           ${t.is_official ? `<span class="badge-official">${icon("check")}Official</span>` : '<span class="badge-student">Student-made</span>'}
-          ${t.is_free ? '<span class="badge-free">Free</span>' : ""}
           ${qualityBadges(t, best)}
         </span>
         <span class="tr-title">${esc(t.title)}</span>
         <span class="meta"><span class="num">${t.question_count}</span> questions${fc ? ` &middot; <span class="num">${fc}</span> flashcards` : ""}${!t.is_official && author ? ` &middot; shared by ${esc(author)}` : ""}${!t.is_official && Number.isInteger(t.quality_score) ? ` &middot; quality <span class="num">${t.quality_score}</span>` : ""}</span>
       </span>
-      <span class="tr-side">${pinButton("test", t.id, true)}${locked ? `<span class="lock">${icon("lock")}PrepBank+</span>` : `<span class="tr-open">Open${icon("chevron")}</span>`}</span>
+      <span class="tr-side">${pinButton("test", t.id, true)}<span class="tr-open">Open${icon("chevron")}</span></span>
     </div>`;
   }
 
@@ -1070,21 +1027,13 @@
       <div class="page-head">
         <div class="eyebrow"><span class="badge-official">${icon("check")}Official</span> Publishing as admin</div>
         <h1>Publish an official test</h1>
-        <p class="sub">Official tests are pinned to the top of ${esc(c.name)} with a checkmark. You choose whether they're free or PrepBank+.</p>
+        <p class="sub">Official tests are pinned to the top of ${esc(c.name)} with a checkmark.</p>
       </div>
       <div class="card option-card">
         <label class="switch-row" for="opt-official">
           <span><strong>Official PrepBank test</strong><span class="help">Shows the checkmark badge and pins it to the top</span></span>
           <input type="checkbox" id="opt-official" class="switch" ${b.official ? "checked" : ""} />
         </label>
-        <div class="option-divider"></div>
-        <div class="option-row">
-          <span><strong>Who can take it</strong></span>
-          <div class="seg">
-            <button class="${b.access === "free" ? "on" : ""}" data-action="set-access" data-access="free">Free for everyone</button>
-            <button class="${b.access === "plus" ? "on" : ""}" data-action="set-access" data-access="plus">${icon("lock")}PrepBank+ only</button>
-          </div>
-        </div>
       </div>` : `
       <div class="page-head">
         <div class="eyebrow">${esc(c.name)}</div>
@@ -1168,7 +1117,7 @@
           <span><strong>For the TAG section</strong><span class="help">TAG covers different material, so these tests get their own tab</span></span>
           <input type="checkbox" id="opt-tag" class="switch" ${b.tag ? "checked" : ""} />
         </label>` : ""}
-        ${isAdmin() ? `<p class="help">Publishing as ${b.official ? "<strong>Official</strong>" : "a regular test"} &middot; ${b.access === "free" ? "Free for everyone" : "PrepBank+ only"}</p>` : ""}
+        ${isAdmin() ? `<p class="help">Publishing as ${b.official ? "<strong>Official</strong>" : "a regular test"}</p>` : ""}
         <div class="builder-actions">
           <button class="btn primary lg" data-action="save-test" ${b.saving ? "disabled" : ""}>${b.saving ? '<span class="spinner"></span> Saving' : isAdmin() ? "Publish to class" : "Share with my class"}</button>
           <button class="btn ghost" data-action="discard-generated">Start over</button>
@@ -1183,7 +1132,6 @@
   function testView() {
     const t = state.currentTest;
     if (!t) return "";
-    const locked = testIsLocked(t);
     const mc = (t.questions || []).filter((q) => q.type === "mc").length;
     const short = (t.questions || []).filter((q) => q.type === "short").length;
     const fc = (t.flashcards || []).length;
@@ -1208,17 +1156,11 @@
         </div>
         ${!t.is_official ? `<p class="help">Made from a classmate's study material. Double-check anything that looks off against your notes.</p>` : ""}
       </div>
-      ${locked ? `
-        <div class="card locked-card">
-          <span class="mode-icon gold">${icon("lock")}</span>
-          <div><h3>This test is part of PrepBank+</h3><p class="help">Unlock it and every other test in every HPHS class for $3 a month.</p></div>
-          <button class="btn gold" data-action="open-subscribe">Unlock PrepBank+</button>
-        </div>` : `
         <div class="mode-grid stagger">
           ${mc + short ? mode("start-study", "book", "Study mode", "Go at your own pace and see the answer and explanation after each question.", "Untimed", true) : ""}
           ${mc + short ? mode("start-test-mode", "timer", "Test mode", "Timed like the real thing. Answers stay hidden until you submit.", `About <span class="num">${minutes}</span> min`) : ""}
           ${fc ? mode("start-flashcards", "cards", "Flashcards", "Flip through terms and definitions and track what you know.", `<span class="num">${fc}</span> cards`) : ""}
-        </div>`}
+        </div>
     `;
   }
 
@@ -1356,29 +1298,6 @@
     `;
   }
 
-  function subscribeModal(animate) {
-    const perk = (t) => `<li>${icon("check")}<span>${t}</span></li>`;
-    return `<div class="modal-backdrop ${animate ? "animate" : ""}" data-action="close-subscribe-backdrop">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="plus-title">
-        <div class="modal-badge">${icon("spark")}</div>
-        <h2 id="plus-title">PrepBank+</h2>
-        ${isAdmin() ? `<p class="help">You're an admin, so every test is already unlocked for you.</p>` : isSubscribed() ? `
-          <p>You have PrepBank+. Every practice test in every class is unlocked.</p>
-          ${state.subscription.current_period_end ? `<p class="help">Renews on ${new Date(state.subscription.current_period_end).toLocaleDateString()}.</p>` : ""}
-          <button class="btn block" data-action="manage-billing" ${state.subscribeBusy ? "disabled" : ""}>${state.subscribeBusy ? '<span class="spinner"></span> Opening' : "Manage or cancel subscription"}</button>` : `
-          <div class="price-line"><span class="price">$3</span><span class="help">per month &middot; cancel anytime</span></div>
-          <ul class="perks">
-            ${perk("Every official PrepBank test for every HPHS class")}
-            ${perk("Every test your classmates have shared")}
-            ${perk("Timed test mode, AI-graded short answers and flashcards")}
-          </ul>
-          <button class="btn gold block lg" data-action="start-checkout" ${state.subscribeBusy ? "disabled" : ""}>${state.subscribeBusy ? '<span class="spinner"></span> Opening checkout' : "Get PrepBank+"}</button>
-          <p class="help center">Secure checkout by Stripe. Renews monthly until you cancel; no refunds for partial months. Under 18? Ask a parent first. <a href="/terms.html#billing" target="_blank" rel="noopener">Terms</a></p>`}
-        <button class="btn ghost block" data-action="close-subscribe">Close</button>
-      </div>
-    </div>`;
-  }
-
   function adminView() {
     const a = state.admin;
     if (!a.loaded) return skeletonRows();
@@ -1386,14 +1305,13 @@
     const testsRows = a.tests.map((t) => `
       <div class="admin-test ${t.is_official ? "official" : "student"}">
         <div class="at-main">
-          <div class="test-badges">${t.is_official ? `<span class="badge-official">${icon("check")}Official</span>` : '<span class="badge-student">Student-made</span>'} ${t.is_free ? '<span class="badge-free">Free</span>' : `<span class="badge-plus">${icon("lock")}PrepBank+</span>`}</div>
+          <div class="test-badges">${t.is_official ? `<span class="badge-official">${icon("check")}Official</span>` : '<span class="badge-student">Student-made</span>'}</div>
           <div class="tr-title">${esc(t.title)}</div>
           <div class="meta">${esc(t.classes ? t.classes.name : "")} &middot; <span class="num">${t.question_count}</span> questions &middot; <span class="num">${(t.flashcards || []).length}</span> flashcards</div>
         </div>
         <div class="at-actions">
           <select class="unit-mini" data-unit-for="${t.id}" aria-label="Unit">${[`<option value="">No unit</option>`].concat(Array.from({ length: 16 }, (_, i) => `<option value="${i}" ${t.unit === i ? "selected" : ""}>Unit ${i}</option>`)).join("")}</select>
           <button class="btn small" data-action="admin-toggle-official" data-id="${t.id}" data-official="${t.is_official}">${t.is_official ? "Remove Official" : "Make Official"}</button>
-          <button class="btn small" data-action="admin-toggle-free" data-id="${t.id}" data-free="${t.is_free}">${t.is_free ? "Make PrepBank+" : "Make free"}</button>
           <button class="btn small danger" data-action="admin-delete-test" data-id="${t.id}">Delete</button>
         </div>
       </div>`).join("");
@@ -1425,7 +1343,7 @@
           <div class="card">
             <p class="help">Send your notes to Claude in chat and ask for a "PrepBank import" for a class. Paste the JSON it gives you here. Imported tests are marked Official unless the JSON says <code>"isOfficial": false</code>.</p>
             ${a.importError ? `<div class="error-box">${esc(a.importError)}</div>` : ""}
-            <textarea id="admin-import-text" placeholder='{"className": "AP World History", "subject": "Social Studies", "title": "...", "isFree": false, "mc": [...], "short": [...], "flashcards": [...]}'>${esc(a.importText)}</textarea>
+            <textarea id="admin-import-text" placeholder='{"className": "AP World History", "subject": "Social Studies", "title": "...", "mc": [...], "short": [...], "flashcards": [...]}'>${esc(a.importText)}</textarea>
             <div class="builder-actions"><button class="btn primary" data-action="admin-import" ${a.importBusy ? "disabled" : ""}>${a.importBusy ? '<span class="spinner"></span> Importing' : "Import to PrepBank"}</button></div>
           </div>
         </section>
@@ -1608,7 +1526,7 @@
       const s = m.stats[t.id] || { players: 0, plays: 0, points: 0 };
       return `<div class="admin-test ${t.is_official ? "official" : "student"}">
         <div class="at-main">
-          <div class="test-badges">${t.is_official ? `<span class="badge-official">${icon("check")}Official</span>` : '<span class="badge-student">Student-made</span>'} ${t.is_free ? '<span class="badge-free">Free</span>' : `<span class="badge-plus">${icon("lock")}PrepBank+</span>`}</div>
+          <div class="test-badges">${t.is_official ? `<span class="badge-official">${icon("check")}Official</span>` : '<span class="badge-student">Student-made</span>'}</div>
           <div class="tr-title">${esc(t.title)}</div>
           <div class="meta">${esc(t.classes ? t.classes.name : "")} &middot; ${esc(groupLabel(t))} &middot; <span class="num">${t.question_count}</span> questions</div>
           ${t.is_official ? "" : Number.isInteger(t.quality_score)
@@ -1677,13 +1595,6 @@
     const s = state.settingsUi || {};
     const theme = p.theme || "system";
     const accent = p.accent || "scots";
-    const plan = isAdmin() ? `<p><strong>Admin account.</strong> Every test is unlocked for you.</p>`
-      : isSubscribed() ? `<p><span class="badge-plus">${icon("spark")}PrepBank+</span> Every test in every class is unlocked.</p>
-          ${state.subscription.current_period_end ? `<p class="help">Renews on ${new Date(state.subscription.current_period_end).toLocaleDateString()}. $3.00 per month.</p>` : ""}
-          <button class="btn" data-action="manage-billing" ${state.subscribeBusy ? "disabled" : ""}>${state.subscribeBusy ? '<span class="spinner"></span> Opening' : "Manage billing or cancel"}</button>`
-      : `<p><strong>Free plan.</strong> You can take every free test and share your own.</p>
-          <p class="help">PrepBank+ unlocks every test in every class for $3 a month. Cancel anytime.</p>
-          <button class="btn gold" data-action="start-checkout" ${state.subscribeBusy ? "disabled" : ""}>${state.subscribeBusy ? '<span class="spinner"></span> Opening checkout' : "Get PrepBank+"}</button>`;
     return `
       <div class="page-head"><div class="eyebrow">Your account</div><h1>Settings</h1></div>
       <div class="settings">
@@ -1719,10 +1630,11 @@
             </div>
           </div>
         </section>
-        <section class="card settings-card">
+        ${isSubscribed() ? `<section class="card settings-card">
           <h2>Billing</h2>
-          ${plan}
-        </section>
+          <p><strong>PrepBank is free now.</strong> You don't need your old PrepBank+ subscription to use any test.</p>
+          <button class="btn" data-action="manage-billing" ${state.subscribeBusy ? "disabled" : ""}>${state.subscribeBusy ? '<span class="spinner"></span> Opening' : "Cancel my subscription"}</button>
+        </section>` : ""}
         <section class="card settings-card">
           <h2>Account</h2>
           <p class="help">Signed in as <strong>${esc(state.session.user.email)}</strong></p>
@@ -1943,8 +1855,6 @@
         break;
       }
       case "clear-filters": state.classQuery = ""; state.classDept = "All"; state.classLevel = "All levels"; render(); break;
-      case "set-access": state.builder.access = el.dataset.access; render(); break;
-      case "start-checkout": goToStripe("/api/checkout"); break;
       case "manage-billing": goToStripe("/api/portal"); break;
       case "open-class": {
         const cls = state.classes.find((c) => c.id === el.dataset.id);
@@ -2008,26 +1918,8 @@
         break;
       }
       case "close-flashcards": state.view = "test"; render(); break;
-      case "open-subscribe": state.subscribeOpen = true; render(); break;
-      case "close-subscribe": state.subscribeOpen = false; render(); break;
-      case "close-subscribe-backdrop": if (e.target === el) { state.subscribeOpen = false; render(); } break;
       case "nav-admin": state.view = "admin"; render(); loadAdminData(); break;
       case "admin-import": handleAdminImport(); break;
-      case "admin-toggle-free": {
-        const id = el.dataset.id;
-        const makeFree = el.dataset.free !== "true";
-        sb.from("tests").update({ is_free: makeFree }).eq("id", id).select("*, classes(name)").single()
-          .then(({ data, error }) => {
-            if (!error) {
-              const idx = state.admin.tests.findIndex((t) => t.id === id);
-              if (idx !== -1) state.admin.tests[idx] = data;
-              render();
-            } else {
-              setToast("Couldn't update that test.");
-            }
-          });
-        break;
-      }
       case "admin-toggle-official": {
         const id = el.dataset.id;
         const makeOfficial = el.dataset.official !== "true";

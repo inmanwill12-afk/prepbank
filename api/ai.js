@@ -7,6 +7,10 @@
 
 const { getUser, adminDb } = require("./_lib");
 
+// How many AI requests each student can make per day (Dallas time), so one account
+// can't run up the bill. Counted in the database: supabase/009_free_for_everyone.sql.
+const DAILY_LIMITS = { generate: 10, review: 20, grade: 60 };
+
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-haiku-4-5-20251001";
 
 module.exports = async (req, res) => {
@@ -39,6 +43,15 @@ module.exports = async (req, res) => {
     return;
   }
 
+  if (DAILY_LIMITS[body.action] && !(await withinDailyLimit(user.id, body.action))) {
+    res.status(429).json({
+      error: body.action === "generate"
+        ? `You've made ${DAILY_LIMITS.generate} tests with AI today, which is the daily limit. Try again tomorrow.`
+        : "You've reached today's limit for this. Try again tomorrow.",
+    });
+    return;
+  }
+
   try {
     if (body.action === "generate") {
       const result = await generateQuestions(body, apiKey);
@@ -61,6 +74,21 @@ module.exports = async (req, res) => {
     res.status(502).json({ error: err.message || "AI request failed" });
   }
 };
+
+// Counts this request against today's limit. If the counter can't be reached (for
+// example upgrade 9 hasn't been run yet), the request goes through and is logged.
+async function withinDailyLimit(userId, action) {
+  try {
+    const ok = await adminDb("rpc/use_ai_quota", {
+      method: "POST",
+      body: JSON.stringify({ p_user: userId, p_action: action, p_limit: DAILY_LIMITS[action] }),
+    });
+    return ok !== false;
+  } catch (e) {
+    console.error("AI daily limit not enforced:", e.message);
+    return true;
+  }
+}
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
