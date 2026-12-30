@@ -1,7 +1,7 @@
 /* PrepBank design system
    Color: Highland Park "Scots" royal blue for brand + actions, gold reserved for PrepBank+,
           neutrals tinted slightly blue so greys read as intentional.
-   Type:  Bricolage Grotesque (display, headings only), Hanken Grotesk (body/UI),
+   Type:  Gabarito (display, headings only), Hanken Grotesk (body/UI),
           JetBrains Mono (numbers, counts, timer).
    Motion: short (150-450ms), eased, only on real state changes; off for reduced-motion users.
 */
@@ -34,7 +34,7 @@
   --shadow-md: 0 1px 2px rgba(14, 26, 51, 0.05), 0 8px 24px -12px rgba(14, 26, 51, 0.18);
   --shadow-lg: 0 24px 60px -20px rgba(14, 26, 51, 0.35);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --display: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif;
+  --display: "Gabarito", "Hanken Grotesk", system-ui, sans-serif;
   --body: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   /* legacy aliases used by older markup */
@@ -825,3 +825,81 @@ main.view-enter .lb-row:nth-child(n+4) { animation-delay: 0.12s; }
 }
 .class-tabs { display: flex; width: max-content; max-width: 100%; }
 .unit-field select { width: 100%; max-width: 560px; }
+
+/* ---------- Study guides: sheets of paper on a colored desk ---------- */
+.drop-desk { background: #2438c9; color: #fff; border-radius: 28px; padding: clamp(1.75rem, 5vw, 4rem); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: clamp(1.5rem, 5vw, 4rem); align-items: center; }
+.drop-words h1 { font-size: clamp(2.1rem, 5vw, 3.6rem); font-weight: 800; line-height: 1.02; }
+.drop-words p { font-size: 1.1rem; margin-top: 1.1rem; max-width: 46ch; }
+.drop-sheet { position: relative; background: #ffd84d; color: #1a1a2e; min-height: 340px; padding: 2rem; display: flex; flex-direction: column; justify-content: flex-end; gap: 0.35rem; cursor: pointer; transform: rotate(2deg); transition: transform 0.25s var(--ease); clip-path: polygon(0 0, calc(100% - 56px) 0, 100% 56px, 100% 100%, 0 100%); }
+.drop-sheet::after { content: ""; position: absolute; top: 0; right: 0; width: 56px; height: 56px; background: #d9ac12; clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.drop-sheet:hover, .drop-sheet.over, .drop-sheet:focus-within { transform: rotate(0); }
+.drop-sheet:focus-within { background: #fff; }
+.drop-sheet input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop-sheet .icon { width: 56px; height: 56px; margin-bottom: auto; }
+.drop-sheet strong { font: 700 1.7rem/1.1 var(--display); }
+.drop-sheet span { font-size: 1rem; font-weight: 500; }
+.edit-box { background: #f3f6ff; border: 1px solid #aab6e8; border-radius: 6px; padding: 0.4rem 0.55rem; white-space: pre-wrap; min-height: 2.4em; }
+.guides-home { display: grid; gap: 2.5rem; }
+.guides-home h2 { font-size: 1.6rem; margin-bottom: 0.9rem; }
+.guide-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; }
+.guide-card { border: 1px solid var(--line-strong); background: var(--surface); text-align: left; min-height: 150px; padding: 1.1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; border-radius: 4px 28px 4px 4px; }
+.guide-card:hover { border-color: var(--brand); }
+.guide-card strong { font: 700 1.2rem/1.2 var(--display); overflow-wrap: anywhere; }
+.guide-card span { color: var(--ink-soft); }
+.guide { display: grid; gap: 1.25rem; }
+.guide > h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); overflow-wrap: anywhere; }
+.guide-bar { position: sticky; top: 60px; z-index: 20; background: var(--bg); padding: 0.6rem 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.guide-status { flex: 1; color: var(--ink-soft); }
+.guide > .btn.danger { justify-self: start; }
+.guide-page { display: grid; gap: 1.25rem; align-items: start; justify-content: center; grid-template-columns: minmax(0, 820px); }
+.guide-page.with-photo { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); }
+.guide-photo { width: 100%; border-radius: 6px; }
+.auth-hero { background: #2438c9; color: #fff; border-radius: 28px; padding: clamp(1.5rem, 4vw, 3rem); }
+.auth-hero .lede, .auth-hero .auth-points li, .auth-hero .auth-points strong { color: #fff; }
+.auth-hero .auth-points .icon { color: #1a1a2e; background: #ffd84d; }
+/* Paper stays white in dark mode so cut-out pictures blend into the page */
+.sheet { background: #fff; color: #16181d; border: 1px solid var(--line-strong); padding: clamp(1.25rem, 5vw, 3.25rem); font-size: 1.05rem; line-height: 1.6; min-height: 260px; display: flex; flex-direction: column; gap: 0.7rem; overflow-wrap: anywhere; color-scheme: light; }
+.sheet h2 { font-size: 1.7rem; } .sheet h3 { font-size: 1.25rem; margin-top: 0.7rem; }
+.sheet p { white-space: pre-wrap; }
+.sheet figure { margin: 0.5rem 0; } .sheet figure img { width: 100%; display: block; }
+.sheet mark { background: #ffe58a; color: inherit; }
+.sheet textarea { width: 100%; min-height: 0; font: inherit; background: #f3f6ff; border: 1px solid #aab6e8; border-radius: 6px; padding: 0.4rem 0.55rem; resize: vertical; }
+.guide-item { display: grid; grid-template-columns: minmax(1.4rem, auto) minmax(0, 1fr); gap: 0.55rem; }
+.guide-hand { color: #1f3fb5; }
+.guide-table { overflow-x: auto; } .guide-table table { border-collapse: collapse; width: 100%; } .guide-table td { border: 1px solid #8b90a0; padding: 0.45rem 0.6rem; vertical-align: top; }
+.guide-wait { margin: auto; text-align: center; display: grid; gap: 0.9rem; justify-items: center; }
+#guide-title { font-size: 1.3rem; width: 100%; padding: 0.6rem 0.8rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+.pack-tabs { display: flex; gap: 1.6rem; border-bottom: 1px solid var(--line-strong); overflow-x: auto; }
+.pack-tabs button { border: 0; background: none; padding: 0.7rem 0; font: 600 1.1rem/1.2 var(--display); color: var(--ink-soft); white-space: nowrap; border-bottom: 3px solid transparent; }
+.pack-tabs button[aria-current] { color: var(--ink); border-bottom-color: var(--brand); }
+.pack-quiz, .pack-offer, .guide > .guide-wait { width: 100%; max-width: 820px; margin: 0 auto; }
+.pack-quiz .quiz-top { margin-bottom: 0.8rem; }
+.pack-quiz mark, .pack-offer mark { background: #ffe58a; color: #16181d; }
+.pack-offer { display: grid; gap: 0.9rem; justify-items: start; padding: clamp(1.25rem, 4vw, 2.25rem); }
+.pack-offer ul, .pack-sheet ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; }
+.guide > .guide-wait { padding: 2.5rem 1.5rem; }
+.pack-prompt { display: grid; gap: 0.7rem; font-size: 1.12rem; margin-bottom: 1.2rem; }
+.pack-prompt p, .pack-lines { white-space: pre-wrap; }
+.pack-prompt figure { margin: 0; max-width: 100%; background: #fff; } .pack-prompt figure img { width: 100%; display: block; }
+.pack-number { color: var(--ink-soft); font-size: 0.95rem; }
+.pack-quiz .feedback { display: grid; gap: 0.45rem; font-size: 1rem; }
+.pack-flag { border-top: 1px solid var(--line-strong); padding-top: 0.45rem; }
+.pack-self { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.pack-result { display: grid; gap: 1.25rem; padding: clamp(1.25rem, 4vw, 2.25rem); }
+.pack-units { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+.pack-units li { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; }
+.pack-units meter { grid-column: 1 / -1; width: 100%; height: 12px; }
+.pack-sheet { width: 100%; max-width: 820px; margin: 0 auto; min-height: 0; }
+.pack-formula { border-left: 4px solid #ffd84d; padding-left: 0.9rem; display: grid; gap: 0.3rem; }
+@media (max-width: 760px) {
+  .drop-desk, .guide-page.with-photo { grid-template-columns: minmax(0, 1fr); }
+  .drop-sheet { min-height: 230px; }
+  .guide-bar { position: static; }
+}
+@media print {
+  .topbar, .site-footer, .guide-bar, .pack-tabs, .guide > .btn, .guide-photo, .error-box, #toast { display: none !important; }
+  body, .shell, main { background: #fff !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .guide > h1 { display: none; }
+  .guide-page, .guide-page.with-photo { display: block; break-after: page; }
+  .sheet { border: 0; padding: 0; display: block; } .sheet > * { margin-bottom: 0.6rem; } .sheet figure { break-inside: avoid; }
+}
