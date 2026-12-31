@@ -175,7 +175,8 @@ no active subscriptions, both files and the `STRIPE_*` variables in Vercel can b
 Each student gets a set number of AI requests per day (`DAILY_LIMITS` at the top of
 `api/ai.js`): 10 generated tests, 20 quality reviews and 60 rounds of grading. Admins
 aren't limited. This needs upgrade 9 and the `SUPABASE_SERVICE_ROLE_KEY` variable in
-Vercel. Without them the AI still works, but the limit is off.
+Vercel. If either is missing, AI requests are refused, so nobody can run up a bill.
+The whole site also has a daily budget: see `AI_DAILY_BUDGET_USD` above.
 
 ## Classes
 
