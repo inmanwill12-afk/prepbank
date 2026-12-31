@@ -11,19 +11,14 @@ import { seed, pageAnswer, PACK } from "./data.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.resolve(HERE, "../..");
 const MODULES = path.resolve(HERE, "../node_modules");
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".json": "application/json" };
-const VENDOR = {
-  "/vendor/pdf.min.js": "pdfjs-dist/build/pdf.min.js",
-  "/vendor/pdf.worker.min.js": "pdfjs-dist/build/pdf.worker.min.js",
-  "/vendor/supabase.js": "@supabase/supabase-js/dist/umd/supabase.js",
-};
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".json": "application/json", ".jpg": "image/jpeg" };
+// The same security headers the live site sends, so a blocked script or picture fails here first
+const HEADERS = Object.fromEntries(JSON.parse(await readFile(path.join(SITE, "vercel.json"), "utf8")).headers[0].headers.map((h) => [h.key, h.value]));
 const FONTS = { Gabarito: "gabarito", "Hanken Grotesk": "hanken-grotesk", "JetBrains Mono": "jetbrains-mono" };
 const fontCss = Object.entries(FONTS).map(([family, slug]) => `@font-face{font-family:"${family}";font-weight:400 800;src:url(/vendor/fonts/${slug}.woff2) format("woff2")}`).join("\n");
 
 // The site loads these from the internet. Tests use the same files from node_modules.
 const localize = (text) => text
-  .replaceAll("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/", "/vendor/")
-  .replaceAll("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/", "/vendor/")
   .replace(/https:\/\/fonts\.googleapis\.com\/css2[^"]*/, "/vendor/fonts.css")
   .replace(/<link rel="preconnect"[^>]*>/g, "");
 
@@ -37,7 +32,7 @@ export async function startServer({ port = 0 } = {}) {
     const raw = Buffer.concat(chunks);
     const body = () => { try { return JSON.parse(raw.toString() || "{}"); } catch { return {}; } };
     const send = (status, data, type = "application/json") => {
-      res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+      res.writeHead(status, { ...HEADERS, "content-type": type, "cache-control": "no-store" });
       res.end(Buffer.isBuffer(data) || typeof data === "string" ? data : JSON.stringify(data));
     };
     try {
@@ -49,10 +44,10 @@ export async function startServer({ port = 0 } = {}) {
       if (url.pathname === "/vendor/fonts.css") return send(200, fontCss, "text/css");
       const font = url.pathname.match(/^\/vendor\/fonts\/([a-z-]+)\.woff2$/);
       if (font && Object.values(FONTS).includes(font[1])) return send(200, await readFile(`${MODULES}/@fontsource-variable/${font[1]}/files/${font[1]}-latin-wght-normal.woff2`), "font/woff2");
-      if (VENDOR[url.pathname]) return send(200, await readFile(path.join(MODULES, VENDOR[url.pathname])), "text/javascript");
       const file = path.join(SITE, url.pathname === "/" ? "index.html" : path.normalize(url.pathname));
       const type = TYPES[path.extname(file)];
       if (!type || !file.startsWith(SITE + path.sep) || /node_modules|[/\\]\./.test(file.slice(SITE.length))) return send(404, "Not found", "text/plain");
+      if (type === "image/jpeg") return send(200, await readFile(file), type);
       const text = await readFile(file, "utf8").catch(() => null);
       return text === null ? send(404, "Not found", "text/plain") : send(200, localize(text), type);
     } catch (e) {

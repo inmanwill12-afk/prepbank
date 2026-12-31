@@ -251,7 +251,7 @@
       a.importText = "";
       setToast('Imported "' + test.title + '" to PrepBank.');
     } catch (e) {
-      a.importError = e.message || "Import failed.";
+      a.importError = plainError(e, "Import failed. Check the text and try again.");
     }
     a.importBusy = false;
     render();
@@ -296,7 +296,7 @@
         if (error) throw error;
       }
     } catch (e) {
-      state.authError = e.message || "Something went wrong.";
+      state.authError = plainError(e, "Something went wrong. Try again.");
     }
     state.authBusy = false;
     render();
@@ -327,10 +327,10 @@
     }
     if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
       if (!window.pdfjsLib) throw new Error("PDF reader did not load. Try pasting the text instead.");
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.js";
       const buf = await file.arrayBuffer();
-      const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+      // isEvalSupported: false stops a booby-trapped PDF from running code as the student (CVE-2024-4367)
+      const pdf = await window.pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise;
       let text = "";
       for (let i = 1; i <= pdf.numPages && text.length < 60000; i++) {
         const page = await pdf.getPage(i);
@@ -383,7 +383,7 @@
       }
       b.generated = json;
     } catch (e) {
-      b.error = e.message || "Generation failed.";
+      b.error = plainError(e, "The test couldn't be made. Try again.");
     }
     b.busy = false;
     render();
@@ -447,7 +447,7 @@
     } catch (e) {
       b.error = isFilterError(e)
         ? "Your test wasn't posted because it contains language that isn't allowed on PrepBank. Remove it and try again."
-        : e.message || "Couldn't save the test.";
+        : plainError(e, "Couldn't save the test. Try again.");
       b.saving = false;
       render();
     }
@@ -654,7 +654,6 @@
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M4 19a2 2 0 0 1 2-2h13"/>',
     timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
     cards: '<rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 2h12a2 2 0 0 1 2 2v12"/>',
-    spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
     upload: '<path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
     shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
     logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>',
@@ -677,6 +676,15 @@
     if (!state.session) return "auth-" + state.authMode;
     return [state.view, state.currentClass && state.currentClass.id, state.currentTest && state.currentTest.id,
       state.view === "quiz" && state.quiz ? state.quiz.index : "", state.view === "build" && state.builder.generated ? "preview" : ""].join("|");
+  }
+
+  // Database and network errors are written for programmers and can give away how the site is built.
+  // Messages PrepBank wrote itself (code P0001 from the database, or no code) are shown as they are.
+  function plainError(e, fallback) {
+    const code = String((e && e.code) || ""), message = String((e && e.message) || "");
+    if (/failed to fetch|load failed|networkerror/i.test(message)) return "Couldn't reach PrepBank. Check your connection and try again.";
+    if (code !== "P0001" && /^([0-9A-Z]{5}|PGRST\w+)$/.test(code)) { console.error(e); return fallback; }
+    return message || fallback;
   }
 
   const focusKey = (el) => el.id || (el.dataset.action ? JSON.stringify(el.dataset) : null);
@@ -787,12 +795,11 @@
         <section class="auth-hero">
           <h1>Snap your study guide. Get it back word for word.</h1>
           <p class="lede">Take photos of any study guide and PrepBank gives you a clean copy with all the text and every picture, ready to read, fix or print.</p>
-          <ul class="auth-points">
-            <li>${icon("book")}<span><strong>Every word</strong>, copied exactly and never summarized</span></li>
-            <li>${icon("spark")}<span><strong>Every picture</strong>, cut from your photo and put back in place</span></li>
-            <li>${icon("shield")}<span><strong>Private to you</strong>, saved to your account</span></li>
-            <li>${icon("timer")}<span><strong>Free for everyone</strong>, with practice tests from your classes too</span></li>
-          </ul>
+          <div class="demo">
+            <figure><img src="/img/example-photo.jpg" alt="Photo of a printed biology study guide" width="600" height="800" /><figcaption>Your photo</figcaption></figure>
+            <figure><div class="demo-copy"><strong>Unit 2: Cell Structure</strong><p>Know the job of <b>every organelle</b> below. The quiz is Friday.</p><p>1. Nucleus holds the DNA<br>2. Mitochondria make ATP<br>3. Ribosomes build proteins<br>4. Cell membrane controls what gets in &amp; out</p><img src="/img/example-picture.jpg" alt="Diagram of an animal cell with labels" width="480" height="279" /></div><figcaption>Your copy</figcaption></figure>
+          </div>
+          <p class="demo-note">Example page. Free for everyone, and only you can see your guides.</p>
         </section>
         <section class="card auth-card">
           <div class="seg seg-full" role="group" aria-label="Sign in or create an account">
@@ -804,7 +811,7 @@
           <form id="auth-form">
             ${signup ? `<div class="field"><label for="display_name">Your name</label><input type="text" id="display_name" name="display_name" placeholder="How classmates will see you" value="${esc(state.authDraft.name)}" required /></div>` : ""}
             <div class="field"><label for="email">School email</label><input type="email" id="email" name="email" autocomplete="email" value="${esc(state.authDraft.email)}" required /></div>
-            <div class="field"><label for="password">Password</label><input type="password" id="password" name="password" minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" required /></div>
+            <div class="field"><label for="password">Password</label><input type="password" id="password" name="password" minlength="${signup ? 8 : 6}" autocomplete="${signup ? "new-password" : "current-password"}" required /></div>
             <button class="btn primary block lg" type="submit" ${state.authBusy ? "disabled" : ""}>${state.authBusy ? '<span class="spinner"></span> Please wait' : signup ? "Create account" : "Sign in"}</button>
             ${signup ? `<p class="help agree">By creating an account you agree to the <a href="/terms.html">Terms &amp; Privacy</a>. PrepBank only emails you about your account, like confirming your email.</p>` : ""}
           </form>
@@ -1031,7 +1038,7 @@
 
   function uploadGuide(c) {
     return `<details class="card guide" ${state.builder.material ? "" : "open"}>
-      <summary><span class="guide-icon">${icon("spark")}</span><span><strong>How to make a great test</strong><span class="help">Takes about 2 minutes. Better material = better test = more leaderboard points.</span></span></summary>
+      <summary><span class="guide-icon">${icon("book")}</span><span><strong>How to make a great test</strong><span class="help">Takes about 2 minutes. Better material = better test = more leaderboard points.</span></span></summary>
       <ol class="guide-steps">
         <li><strong>Pick one unit.</strong> Use material from a single unit of ${esc(c.name)}. Making a test for another unit? Start a new one.</li>
         <li><strong>Get your teacher's slides as a PDF.</strong> Open the slides from Canvas &rarr; in Google Slides click <em>File &rarr; Download &rarr; PDF Document</em> (in PowerPoint: <em>File &rarr; Save As &rarr; PDF</em>).</li>
@@ -1100,7 +1107,7 @@
           <div class="field"><label for="count-flash">Flashcards</label><input type="number" id="count-flash" min="0" max="40" value="${b.counts.flashcards}" /></div>
         </div>
         <div class="builder-actions">
-          <button class="btn ${admin ? "primary" : "gold"} lg" data-action="generate-test" ${b.busy ? "disabled" : ""}>${b.busy ? '<span class="spinner"></span> Writing questions&hellip;' : `${icon("spark")}${admin ? "Generate official test" : "Generate practice test"}`}</button>
+          <button class="btn ${admin ? "primary" : "gold"} lg" data-action="generate-test" ${b.busy ? "disabled" : ""}>${b.busy ? '<span class="spinner"></span> Writing questions&hellip;' : `${admin ? "Generate official test" : "Generate practice test"}`}</button>
           ${b.busy ? '<span class="help">This usually takes 15 to 40 seconds.</span>' : ""}
         </div>
         ${b.busy ? '<div class="busy-bar"><div></div></div>' : ""}
@@ -1444,7 +1451,7 @@
   function qualityBadges(t, best) {
     if (t.is_official || !Number.isInteger(t.quality_score)) return "";
     if (best) return `<span class="badge-best">${icon("trophy")}Best in ${esc(groupLabel(t).startsWith("Unit") ? "unit" : "semester")}</span>`;
-    if (t.quality_score >= 85) return `<span class="badge-top">${icon("spark")}Top rated</span>`;
+    if (t.quality_score >= 85) return `<span class="badge-top">${icon("trophy")}Top rated</span>`;
     return "";
   }
 
@@ -1740,7 +1747,7 @@
       if (old) sb.storage.from("avatars").remove([old]);
       setToast("Profile picture updated.");
     } catch (e) {
-      setToast(e.message || "Upload failed.");
+      setToast(plainError(e, "That picture couldn't be uploaded. Try again."));
     }
     state.settingsUi.avatarBusy = false;
     render();
@@ -1833,7 +1840,7 @@
         name: f.name.value.trim(), subject: f.subject.value, level: f.level.value,
         created_by: state.profile.id, sort_order: 900,
       }).select().single().then(({ data, error }) => {
-        if (error) { setToast(error.message); return; }
+        if (error) { setToast(plainError(error, "That didn't work. Try again.")); return; }
         state.admin.classes.push(data);
         state.classes.push(data);
         setToast('Added "' + data.name + '".');

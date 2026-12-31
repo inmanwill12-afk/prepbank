@@ -8,4 +8,6 @@ description: Click through PrepBank on a phone and a laptop to find bugs. Use af
 4. When you find a bug, add a check to `CHECKS` in `tests/run.mjs` that fails first, then fix the site. Never loosen a check to make it pass.
 5. `npm run demo` opens the pretend site at localhost:4173 to click around by hand.
 
+6. After changing sign-in, uploads, `api/`, `supabase/` or `vercel.json`, go through `docs/security-checklist.md`.
+
 This can't tell you how well the real AI copies a real photo, or whether the live database rules are right. Check those separately and say so.

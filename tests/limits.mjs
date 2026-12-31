@@ -1,6 +1,7 @@
 // Runs the real api/ai.js with a pretend database and a pretend Claude, to prove the spending limits
 // stop a request before any money is spent.
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 Object.assign(process.env, { ANTHROPIC_API_KEY: "test", SUPABASE_URL: "http://db.test", SUPABASE_ANON_KEY: "test", SUPABASE_SERVICE_ROLE_KEY: "test", AI_DAILY_BUDGET_USD: "1" });
 const handler = createRequire(import.meta.url)("../api/ai.js");
@@ -33,4 +34,13 @@ r = await ask({ usage: Array(10).fill({ action: "sheet", used: 3 }) }); check("A
 r = await ask({ usage: [{ action: "sheet", used: 100000 }] }); check("AI: refused requests don't eat everyone's budget", r.code === 200, r);
 for (const action of ["nope", "constructor"]) { r = await ask({}, { action }); check(`AI: unknown action "${action}" is refused for free`, r.code === 400 && r.error === "Unknown action" && !r.calls && !r.counted, r); }
 r = await ask({ claudeDown: true }); check("AI: an error isn't retried in a loop or shown raw", r.calls === 1 && !/secret/.test(r.error), r);
+// Security settings that are easy to undo by accident
+const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+for (const f of ["app.js", "guides.js"]) check(`security: ${f} opens PDFs without letting them run code`, (read(f).match(/getDocument\(/g) || []).length === (read(f).match(/isEvalSupported: false/g) || []).length - (read(f).match(/\/\/ isEvalSupported: false/g) || []).length, f);
+for (const f of ["index.html", "terms.html"]) check(`security: ${f} loads scripts only from PrepBank`, !/<script(?![^>]*src="(?!https?:|\/\/))/.test(read(f)), f);
+for (const f of ["pdf.min.js", "pdf.worker.min.js"]) check(`security: vendor/${f} is the published file`, read("vendor/" + f) === read("tests/node_modules/pdfjs-dist/build/" + f), f);
+check("security: vendor/supabase.js is the published file", read("vendor/supabase.js") === read("tests/node_modules/@supabase/supabase-js/dist/umd/supabase.js"), "run: cp the file again");
+const plainError = new Function(read("app.js").match(/function plainError[^]*?\n  }\n/)[0] + "return plainError")();
+check("errors: database details stay hidden", plainError({ code: "42P01", message: 'relation "x" does not exist' }, "Try again.") === "Try again.");
+check("errors: PrepBank's own messages are shown", plainError({ code: "P0001", message: "You can share up to 20 tests a day." }, "x").includes("20 tests") && plainError({ code: "invalid_credentials", message: "Invalid login credentials" }, "x") === "Invalid login credentials");
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

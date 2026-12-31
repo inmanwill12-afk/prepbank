@@ -53,6 +53,10 @@ function measure() {
   if (document.documentElement.scrollWidth > innerWidth + 1) add(true, "no sideways scrolling", document.body, `page is ${document.documentElement.scrollWidth}px wide on a ${innerWidth}px screen`);
   for (const el of document.querySelectorAll("body *")) {
     if (!visible(el) || el.closest("svg")) continue;
+    const look = getComputedStyle(el);
+    if (look.backgroundImage.includes("gradient") && !el.matches(".skeleton")) add(true, "looks AI-made", el, "gradient");
+    if (look.backdropFilter && look.backdropFilter !== "none") add(true, "looks AI-made", el, "frosted glass");
+    if (/ [2-6]px 0px 0px 0px inset/.test(look.boxShadow) || (parseFloat(look.borderLeftWidth) >= 3 && !parseFloat(look.borderTopWidth))) add(true, "looks AI-made", el, "colored stripe on the left");
     const s = getComputedStyle(el), size = parseFloat(s.fontSize);
     if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !el.closest(":disabled")) {
       const bg = backdrop(el);

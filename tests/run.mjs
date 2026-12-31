@@ -195,6 +195,15 @@ const CHECKS = {
     await signIn(p); await p.focus(".skip"); await p.keyboard.press("Enter"); await p.keyboard.press("Tab");
     ok(await p.evaluate(() => !!document.activeElement.closest("main")), "Still in the menu");
   },
+  "security: a script slipped into the page can't run": async (p) => {
+    await signIn(p);
+    await p.evaluate(() => { const s = document.createElement("script"); s.textContent = "window.hacked=1"; document.body.append(s); }).catch(() => {});
+    ok(!(await p.evaluate(() => window.hacked)), "An injected script ran"); p.expectBlocked = true;
+  },
+  "terms page follows the student's theme": async (p) => {
+    await signIn(p); await act(p, "nav-settings").click(); await p.click('[data-theme="dark"][data-action]'); await p.waitForFunction(() => document.documentElement.dataset.theme === "dark"); await p.waitForTimeout(400); await p.goto(server.url + "/terms.html");
+    same(await p.evaluate(() => document.documentElement.dataset.theme), "dark", "The terms page ignored dark mode");
+  },
   "sign out": async (p) => { await signIn(p); await act(p, "nav-settings").click(); await act(p, "signout").click(); await p.waitForSelector("#auth-form"); },
 };
 
@@ -205,9 +214,10 @@ for (const [screen, options] of Object.entries(SCREENS)) for (const [name, check
   server.reset();
   const context = await browser.newContext(options), p = await context.newPage(), noise = [];
   p.setDefaultTimeout(12000);
+  p.on("console", (m) => { if (/Content Security Policy/i.test(m.text()) && !/hacked/.test(m.text())) noise.push("Blocked by the security headers: " + m.text()); });
   p.on("pageerror", (e) => noise.push("Page error: " + e.message));
   const started = Date.now(); let error = null;
-  try { await check(p); if (noise.length) throw new Error(noise.join("\n")); } catch (e) { error = e.message.split("\n").slice(0, 8).join("\n"); }
+  try { await check(p); if (noise.length && !p.expectBlocked) throw new Error(noise.join("\n")); } catch (e) { error = e.message.split("\n").slice(0, 8).join("\n"); }
   const shot = title.replace(/[^a-z0-9]+/gi, "-") + ".png";
   await p.screenshot({ path: OUT + shot, fullPage: true }).catch(() => {});
   results.push({ title, error, ms: Date.now() - started, shot });
