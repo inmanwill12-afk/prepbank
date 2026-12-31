@@ -159,7 +159,7 @@ paste in rather than a whole file.
 PrepBank used to sell a $3/month plan called PrepBank+. It isn't sold anymore, and
 `supabase/009_free_for_everyone.sql` opens every test to every signed-in student.
 
-`supabase/010_photo_study_guides.sql` adds the private table and file storage for study guides made from photos.
+`supabase/010_photo_study_guides.sql` adds the private table and file storage for study guides made from photos, and the study pack (practice test, key ideas, formulas) made from each one.
 
 `api/portal.js` and `api/stripe-webhook.js` are only kept so anyone who subscribed
 before can still cancel (Settings -> Billing shows up just for them). Once Stripe has

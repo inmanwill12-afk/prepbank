@@ -838,6 +838,7 @@ main.view-enter .lb-row:nth-child(n+4) { animation-delay: 0.12s; }
 .drop-sheet .icon { width: 56px; height: 56px; margin-bottom: auto; }
 .drop-sheet strong { font: 700 1.7rem/1.1 var(--display); }
 .drop-sheet span { font-size: 1rem; font-weight: 500; }
+.edit-box { background: #f3f6ff; border: 1px solid #aab6e8; border-radius: 6px; padding: 0.4rem 0.55rem; white-space: pre-wrap; min-height: 2.4em; }
 .guides-home { display: grid; gap: 2.5rem; }
 .guides-home h2 { font-size: 1.6rem; margin-bottom: 0.9rem; }
 .guide-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; }
@@ -868,6 +869,28 @@ main.view-enter .lb-row:nth-child(n+4) { animation-delay: 0.12s; }
 .guide-table { overflow-x: auto; } .guide-table table { border-collapse: collapse; width: 100%; } .guide-table td { border: 1px solid #8b90a0; padding: 0.45rem 0.6rem; vertical-align: top; }
 .guide-wait { margin: auto; text-align: center; display: grid; gap: 0.9rem; justify-items: center; }
 #guide-title { font-size: 1.3rem; width: 100%; padding: 0.6rem 0.8rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+.pack-tabs { display: flex; gap: 1.6rem; border-bottom: 1px solid var(--line-strong); overflow-x: auto; }
+.pack-tabs button { border: 0; background: none; padding: 0.7rem 0; font: 600 1.1rem/1.2 var(--display); color: var(--ink-soft); white-space: nowrap; border-bottom: 3px solid transparent; }
+.pack-tabs button[aria-current] { color: var(--ink); border-bottom-color: var(--brand); }
+.pack-quiz, .pack-offer, .guide > .guide-wait { width: 100%; max-width: 820px; margin: 0 auto; }
+.pack-quiz .quiz-top { margin-bottom: 0.8rem; }
+.pack-quiz mark, .pack-offer mark { background: #ffe58a; color: #16181d; }
+.pack-offer { display: grid; gap: 0.9rem; justify-items: start; padding: clamp(1.25rem, 4vw, 2.25rem); }
+.pack-offer ul, .pack-sheet ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; }
+.guide > .guide-wait { padding: 2.5rem 1.5rem; }
+.pack-prompt { display: grid; gap: 0.7rem; font-size: 1.12rem; margin-bottom: 1.2rem; }
+.pack-prompt p, .pack-lines { white-space: pre-wrap; }
+.pack-prompt figure { margin: 0; max-width: 100%; background: #fff; } .pack-prompt figure img { width: 100%; display: block; }
+.pack-number { color: var(--ink-soft); font-size: 0.95rem; }
+.pack-quiz .feedback { display: grid; gap: 0.45rem; font-size: 1rem; }
+.pack-flag { border-top: 1px solid var(--line-strong); padding-top: 0.45rem; }
+.pack-self { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.pack-result { display: grid; gap: 1.25rem; padding: clamp(1.25rem, 4vw, 2.25rem); }
+.pack-units { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+.pack-units li { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; }
+.pack-units meter { grid-column: 1 / -1; width: 100%; height: 12px; }
+.pack-sheet { width: 100%; max-width: 820px; margin: 0 auto; min-height: 0; }
+.pack-formula { border-left: 4px solid #ffd84d; padding-left: 0.9rem; display: grid; gap: 0.3rem; }
 @media (max-width: 760px) {
   .drop-desk, .guide-page.with-photo { grid-template-columns: minmax(0, 1fr); }
   .drop-sheet { min-height: 230px; }
@@ -882,7 +905,7 @@ main.view-enter .lb-row:nth-child(n+4) { animation-delay: 0.12s; }
   .top-right { margin-left: auto; }
 }
 @media print {
-  .topbar, .site-footer, .guide-bar, .guide > .btn, .guide-photo, .error-box, #toast { display: none !important; }
+  .topbar, .site-footer, .guide-bar, .pack-tabs, .guide > .btn, .guide-photo, .error-box, #toast { display: none !important; }
   body, .shell, main { background: #fff !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
   .guide > h1 { display: none; }
   .guide-page, .guide-page.with-photo { display: block; break-after: page; }

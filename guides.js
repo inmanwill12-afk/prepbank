@@ -118,7 +118,7 @@ window.createGuides = function (deps) {
   async function addFiles(files) {
     if (!files.length) return;
     const guide = { id: crypto.randomUUID(), title: "", pages: [], saved: false, saving: false, opening: true };
-    g.current = guide; g.editing = false; g.showPhotos = false;
+    g.current = guide; g.editing = false; g.showPhotos = false; pack.reset();
     state.view = "guide"; render();
     const problems = [];
     for (const file of files) {
@@ -162,7 +162,7 @@ window.createGuides = function (deps) {
         for (const [j, b] of p.blocks.entries()) if (b.blob && !b.path) b.path = await put(`${dir}/page-${i}-picture-${j}.jpg`, b.blob);
         pages.push({ photo: p.photoPath, blocks: p.blocks.map(({ blob, src, ...rest }) => rest) });
       }
-      const { error } = await sb.from("guides").upsert({ id: guide.id, user_id: state.session.user.id, title: guide.title, page_count: pages.length, pages });
+      const { error } = await sb.from("guides").upsert({ id: guide.id, user_id: state.session.user.id, title: guide.title, page_count: pages.length, pages, pack: guide.pack || null });
       if (error) throw error;
       guide.saved = true;
     } catch (e) {
@@ -179,15 +179,15 @@ window.createGuides = function (deps) {
   }
 
   async function open(id) {
-    g.current = { id, title: "", pages: [], opening: true, saved: true }; g.editing = false; g.showPhotos = false;
+    g.current = { id, title: "", pages: [], opening: true, saved: true }; g.editing = false; g.showPhotos = false; pack.reset();
     state.view = "guide"; render();
     const guide = g.current;
-    const { data, error } = await sb.from("guides").select("id, title, pages").eq("id", id).maybeSingle();
+    const { data, error } = await sb.from("guides").select("id, title, pages, pack").eq("id", id).maybeSingle();
     if (error || !data) { setToast("That guide couldn't be opened. Try again."); state.view = "guides"; render(); return; }
     const paths = data.pages.flatMap((p) => [p.photo, ...p.blocks.map((b) => b.path)]).filter(Boolean);
     const { data: signed } = paths.length ? await sb.storage.from("guides").createSignedUrls(paths, 21600) : { data: [] };
     const url = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));
-    guide.title = data.title; guide.opening = false;
+    guide.title = data.title; guide.pack = data.pack || null; guide.opening = false;
     guide.pages = data.pages.map((p) => ({ status: "done", photoPath: p.photo, photo: url[p.photo], blocks: p.blocks.map((b) => (b.path ? { ...b, src: url[b.path] } : b)) }));
     paint(guide);
   }
@@ -209,11 +209,11 @@ window.createGuides = function (deps) {
     if (title && title.value.trim()) guide.title = title.value.trim().slice(0, 120);
     document.querySelectorAll("[data-edit]").forEach((el) => {
       const [p, b] = el.dataset.edit.split("-").map(Number);
-      guide.pages[p].blocks[b].text = el.value;
+      guide.pages[p].blocks[b].text = typed(el);
     });
     document.querySelectorAll("[data-cell]").forEach((el) => {
       const [p, b, y, x] = el.dataset.cell.split("-").map(Number);
-      guide.pages[p].blocks[b].rows[y][x] = el.value;
+      guide.pages[p].blocks[b].rows[y][x] = typed(el);
     });
     g.editing = false; guide.saved = false;
     // Guides opened from the list have no canvases, only stored files, so just update the row
@@ -234,12 +234,27 @@ window.createGuides = function (deps) {
   // **bold** is the only formatting the AI may use; everything else is shown as typed
   const rich = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\[unclear\]/g, '<mark title="PrepBank couldn\'t read this part">[unclear]</mark>');
 
+  // Editing shows bold as bold. On save the box is read back as text, so pasted styling is dropped.
+  const editBox = (kind, key, label, t) => `<div class="edit-box" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${label}" data-${kind}="${key}">${esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</div>`;
+  function typed(box) {
+    const read = (node, bold) => [...node.childNodes].map((n) => {
+      if (n.nodeType === 3) return n.data;
+      if (n.nodeType !== 1 || n.matches("script, style")) return "";
+      if (n.tagName === "BR") return n.nextSibling ? "\n" : ""; // browsers leave a spare <br> at the end
+      const strong = !bold && (/^(B|STRONG)$/.test(n.tagName) || Number(n.style.fontWeight) >= 600 || n.style.fontWeight === "bold");
+      let t = read(n, bold || strong);
+      if (strong) t = t.split("\n").map((line) => line.replace(/^(\s*)(.*?)(\s*)$/, (_, a, m, z) => (m ? `${a}**${m}**${z}` : a + z))).join("\n");
+      return /^(DIV|P|LI)$/.test(n.tagName) && n.previousSibling ? "\n" + t : t;
+    }).join("");
+    return read(box, false).replace(/\u00a0/g, " ");
+  }
+
   function blockHtml(b, p, i) {
     if (b.type === "picture") return b.src
       ? `<figure style="width:${Math.max(30, Math.round((b.share || 1) * 100))}%"><img src="${esc(b.src)}" alt="${esc(b.text || "Picture from the study guide")}" /></figure>`
       : `<p class="help">This picture couldn't be loaded.</p>`;
-    if (b.type === "table") return `<div class="guide-table"><table>${(b.rows || []).map((r, y) => `<tr>${r.map((c, x) => `<td>${g.editing ? `<textarea data-cell="${p}-${i}-${y}-${x}" aria-label="Table cell" rows="2">${esc(c)}</textarea>` : rich(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
-    if (g.editing) return `<textarea data-edit="${p}-${i}" aria-label="Text" rows="${Math.max(1, Math.ceil(b.text.length / 75) + b.text.split("\n").length - 1)}">${esc(b.text)}</textarea>`;
+    if (b.type === "table") return `<div class="guide-table"><table>${(b.rows || []).map((r, y) => `<tr>${r.map((c, x) => `<td>${g.editing ? `${editBox("cell", `${p}-${i}-${y}-${x}`, "Table cell", c)}` : rich(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+    if (g.editing) return editBox("edit", `${p}-${i}`, "Text", b.text);
     if (b.type === "title") return `<h2>${rich(b.text)}</h2>`;
     if (b.type === "heading") return `<h3>${rich(b.text)}</h3>`;
     if (b.type === "item") return `<div class="guide-item" style="margin-left:${Math.min(4, b.level || 0) * 1.6}rem"><span>${esc(b.marker)}</span><p>${rich(b.text)}</p></div>`;
@@ -258,16 +273,19 @@ window.createGuides = function (deps) {
       <article class="sheet">${body}</article></section>`;
   }
 
+  const pack = window.createPack({ sb, render, esc, icon, aiFetch, rich, blockHtml, guideNow: () => (state.view === "guide" ? g.current : null) });
+
   function guideView() {
     const c = g.current;
     if (!c) return homeView();
     const done = c.pages.filter((p) => p.status === "done").length, busy = c.opening || c.pages.some((p) => ["waiting", "reading"].includes(p.status));
+    const copy = pack.ui.tab === "copy" || busy || !done;
     const status = c.opening ? "Opening" : busy ? `${done} of ${c.pages.length} pages ready` : c.saving ? "Saving" : c.saved ? "Saved" : "";
     return `<div class="guide">
       <div class="guide-bar">
         <button class="btn" data-action="nav-guides">${icon("back")}Study guides</button>
         <span class="guide-status" role="status">${status}</span>
-        ${!busy && done ? (g.editing
+        ${!busy && done && copy ? (g.editing
           ? `<button class="btn primary" data-action="guide-save-edits">Save changes</button><button class="btn" data-action="guide-cancel-edits">Cancel</button>`
           : `<button class="btn" data-action="guide-photos" aria-pressed="${g.showPhotos}">${g.showPhotos ? "Hide photos" : "Compare with photos"}</button>
              <button class="btn" data-action="guide-edit">Fix a mistake</button>
@@ -276,8 +294,9 @@ window.createGuides = function (deps) {
       ${c.problem ? `<div class="error-box">${esc(c.problem)}</div>` : ""}
       ${c.saveError ? `<div class="error-box">${esc(c.saveError)} <button class="btn small" data-action="guide-save">Save again</button></div>` : ""}
       ${g.editing ? `<label for="guide-title">Name of this guide</label><input id="guide-title" type="text" value="${esc(c.title)}" />` : `<h1>${esc(c.title || "Reading your photos")}</h1>`}
-      ${c.pages.map((p, i) => pageHtml(p, i, c.pages.length)).join("")}
-      ${!busy && c.saved && !g.editing ? `<button class="btn danger" data-action="guide-delete">Delete this guide</button>` : ""}
+      ${!busy && done && !g.editing ? pack.tabs() : ""}
+      ${copy ? c.pages.map((p, i) => pageHtml(p, i, c.pages.length)).join("") : pack.view(c)}
+      ${!busy && c.saved && copy && !g.editing ? `<button class="btn danger" data-action="guide-delete">Delete this guide</button>` : ""}
     </div>`;
   }
 
@@ -324,7 +343,7 @@ window.createGuides = function (deps) {
       case "guide-save": save(c); break;
       case "guide-print": window.print(); break;
       case "guide-delete": remove(); break;
-      case "guide-retry": readPage(c, c.pages[Number(el.dataset.page)]).then(() => save(c)); break;
+      case "guide-retry": c.pack = null; readPage(c, c.pages[Number(el.dataset.page)]).then(() => save(c)); break;
     }
   }
 

@@ -9,6 +9,8 @@ create table if not exists public.guides (
   pages jsonb not null default '[]'::jsonb, -- [{photo, blocks: [{type, text, marker, level, rows, path}]}]
   created_at timestamptz not null default now()
 );
+-- Study pack: {units: [{name, ideas, formulas}], missing, parts: [[question]]}
+alter table public.guides add column if not exists pack jsonb;
 create index if not exists guides_owner on public.guides (user_id, created_at desc);
 alter table public.guides enable row level security;
 revoke all on public.guides from anon;
