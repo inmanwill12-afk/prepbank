@@ -51,6 +51,7 @@
     authMode: "signin",
     authError: null,
     authBusy: false,
+    authDraft: { email: "", name: "" }, // keeps what was typed when the form redraws
     classes: [],
     classesLoaded: false,
     classCounts: {},
@@ -133,6 +134,7 @@
     state.profile = profile || { id: uid, display_name: state.session.user.email };
     state.subscription = sub || { user_id: uid, status: "free" };
     applyAppearance(state.profile);
+    state.authDraft = { email: "", name: "" };
     state.view = "guides";
     render();
     guides.loadList();
@@ -249,7 +251,7 @@
       a.importText = "";
       setToast('Imported "' + test.title + '" to PrepBank.');
     } catch (e) {
-      a.importError = e.message || "Import failed.";
+      a.importError = plainError(e, "Import failed. Check the text and try again.");
     }
     a.importBusy = false;
     render();
@@ -268,6 +270,7 @@
     const email = form.email.value.trim();
     const password = form.password.value;
     const displayName = form.display_name ? form.display_name.value.trim() : "";
+    state.authDraft = { email, name: displayName };
     state.authBusy = true;
     render();
     try {
@@ -293,7 +296,7 @@
         if (error) throw error;
       }
     } catch (e) {
-      state.authError = e.message || "Something went wrong.";
+      state.authError = plainError(e, "Something went wrong. Try again.");
     }
     state.authBusy = false;
     render();
@@ -324,10 +327,10 @@
     }
     if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
       if (!window.pdfjsLib) throw new Error("PDF reader did not load. Try pasting the text instead.");
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.js";
       const buf = await file.arrayBuffer();
-      const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+      // isEvalSupported: false stops a booby-trapped PDF from running code as the student (CVE-2024-4367)
+      const pdf = await window.pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise;
       let text = "";
       for (let i = 1; i <= pdf.numPages && text.length < 60000; i++) {
         const page = await pdf.getPage(i);
@@ -380,7 +383,7 @@
       }
       b.generated = json;
     } catch (e) {
-      b.error = e.message || "Generation failed.";
+      b.error = plainError(e, "The test couldn't be made. Try again.");
     }
     b.busy = false;
     render();
@@ -444,7 +447,7 @@
     } catch (e) {
       b.error = isFilterError(e)
         ? "Your test wasn't posted because it contains language that isn't allowed on PrepBank. Remove it and try again."
-        : e.message || "Couldn't save the test.";
+        : plainError(e, "Couldn't save the test. Try again.");
       b.saving = false;
       render();
     }
@@ -651,7 +654,6 @@
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M4 19a2 2 0 0 1 2-2h13"/>',
     timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
     cards: '<rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 2h12a2 2 0 0 1 2 2v12"/>',
-    spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
     upload: '<path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
     shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
     logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>',
@@ -676,12 +678,39 @@
       state.view === "quiz" && state.quiz ? state.quiz.index : "", state.view === "build" && state.builder.generated ? "preview" : ""].join("|");
   }
 
+  // Database and network errors are written for programmers and can give away how the site is built.
+  // Messages PrepBank wrote itself (code P0001 from the database, or no code) are shown as they are.
+  function plainError(e, fallback) {
+    const code = String((e && e.code) || ""), message = String((e && e.message) || "");
+    if (/failed to fetch|load failed|networkerror/i.test(message)) return "Couldn't reach PrepBank. Check your connection and try again.";
+    if (code !== "P0001" && /^([0-9A-Z]{5}|PGRST\w+)$/.test(code)) { console.error(e); return fallback; }
+    return message || fallback;
+  }
+
+  const focusKey = (el) => el.id || (el.dataset.action ? JSON.stringify(el.dataset) : null);
+
   function render() {
     const app = document.getElementById("app");
     const key = viewKey();
     const entering = key !== lastViewKey;
     lastViewKey = key;
+    const active = document.activeElement, hadFocus = active !== document.body && app.contains(active);
+    const spot = hadFocus ? focusKey(active) : null;
+    const caret = hadFocus && active.selectionStart !== undefined && active.type !== "email" && active.type !== "number" ? [active.selectionStart, active.selectionEnd] : null;
     app.innerHTML = shell(entering);
+    // Redrawing the page removes the button or box someone was using. Put keyboard users back
+    // where they were, or at the heading of a new screen, so Tab doesn't restart at the top.
+    if (hadFocus) {
+      const same = !entering && spot && [...app.querySelectorAll("button, a, input, select, textarea, [tabindex]")].find((el) => !el.disabled && focusKey(el) === spot);
+      const target = same || ["main .feedback", "main .q-prompt", "main .pack-prompt", "main h1", "main h2", "main"].map((s) => app.querySelector(s)).find(Boolean);
+      if (target) {
+        if (!same) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+        if (same && caret && caret[0] !== null) try { target.setSelectionRange(...caret); } catch (e) { /* not a text box */ }
+      }
+    }
+    app.querySelectorAll(".error-box").forEach((el) => el.setAttribute("role", "alert")); // screen readers say errors out loud
+    if (entering) window.scrollTo(0, 0); // a new screen starts at the top, not where the last one was scrolled
     attachDynamicListeners();
     afterRender(entering);
   }
@@ -718,7 +747,7 @@
     const nav = `
       <header class="topbar"><div class="topbar-inner">
         <a href="#" class="brand" data-action="nav-guides">${brandMark()}<span>PrepBank</span></a>
-        <nav class="topnav">
+        <nav class="topnav" aria-label="Main">
           <button data-action="nav-guides" class="${["guides", "guide"].includes(state.view) ? "active" : ""}">Study guides</button>
           <button data-action="nav-browse" class="${["browse", "class", "build", "test", "quiz", "review", "flashcards"].includes(state.view) ? "active" : ""}">Classes</button>
           <button data-action="nav-mytests" class="${state.view === "mytests" ? "active" : ""}">My tests</button>
@@ -747,7 +776,7 @@
       default: body = skeletonRows();
     }
     const wide = ["browse", "admin", "settings", "guides", "guide"].includes(state.view);
-    return `<div class="shell">${nav}<main class="${wide ? "wide" : ""} ${entering ? "view-enter" : ""}">${body}</main>${footer()}</div>`;
+    return `<div class="shell"><a class="skip" href="#content">Skip to the page</a>${nav}<main id="content" tabindex="-1" class="${wide ? "wide" : ""} ${entering ? "view-enter" : ""}">${body}</main>${footer()}</div>`;
   }
 
   function skeletonRows() {
@@ -762,29 +791,29 @@
     const signup = state.authMode === "signup";
     return `<div class="shell auth-shell">
       <header class="topbar"><div class="topbar-inner"><span class="brand">${brandMark()}<span>PrepBank</span></span></div></header>
-      <main class="auth-main ${entering ? "view-enter" : ""}">
+      <main id="content" class="auth-main ${entering ? "view-enter" : ""}">
         <section class="auth-hero">
           <h1>Snap your study guide. Get it back word for word.</h1>
           <p class="lede">Take photos of any study guide and PrepBank gives you a clean copy with all the text and every picture, ready to read, fix or print.</p>
-          <ul class="auth-points">
-            <li>${icon("book")}<span><strong>Every word</strong>, copied exactly and never summarized</span></li>
-            <li>${icon("spark")}<span><strong>Every picture</strong>, cut from your photo and put back in place</span></li>
-            <li>${icon("shield")}<span><strong>Private to you</strong>, saved to your account</span></li>
-            <li>${icon("timer")}<span><strong>Free for everyone</strong>, with practice tests from your classes too</span></li>
-          </ul>
+          <div class="demo">
+            <figure><img src="/img/example-photo.jpg" alt="Photo of a printed biology study guide" width="600" height="800" /><figcaption>Your photo</figcaption></figure>
+            <figure><div class="demo-copy"><strong>Unit 2: Cell Structure</strong><p>Know the job of <b>every organelle</b> below. The quiz is Friday.</p><p>1. Nucleus holds the DNA<br>2. Mitochondria make ATP<br>3. Ribosomes build proteins<br>4. Cell membrane controls what gets in &amp; out</p><img src="/img/example-picture.jpg" alt="Diagram of an animal cell with labels" width="480" height="279" /></div><figcaption>Your copy</figcaption></figure>
+          </div>
+          <p class="demo-note">Example page. Free for everyone, and only you can see your guides.</p>
         </section>
         <section class="card auth-card">
-          <div class="seg seg-full" role="tablist">
-            <button class="${!signup ? "on" : ""}" data-action="auth-tab-signin" role="tab">Sign in</button>
-            <button class="${signup ? "on" : ""}" data-action="auth-tab-signup" role="tab">Create account</button>
+          <div class="seg seg-full" role="group" aria-label="Sign in or create an account">
+            <button class="${!signup ? "on" : ""}" data-action="auth-tab-signin" aria-pressed="${!signup}">Sign in</button>
+            <button class="${signup ? "on" : ""}" data-action="auth-tab-signup" aria-pressed="${signup}">Create account</button>
           </div>
           <h2>${signup ? "Create your account" : "Welcome back"}</h2>
           ${state.authError ? `<div class="error-box">${esc(state.authError)}</div>` : ""}
           <form id="auth-form">
-            ${signup ? `<div class="field"><label for="display_name">Your name</label><input type="text" id="display_name" name="display_name" placeholder="How classmates will see you" required /></div>` : ""}
-            <div class="field"><label for="email">School email</label><input type="email" id="email" name="email" autocomplete="email" required /></div>
-            <div class="field"><label for="password">Password</label><input type="password" id="password" name="password" minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" required /></div>
+            ${signup ? `<div class="field"><label for="display_name">Your name</label><input type="text" id="display_name" name="display_name" placeholder="How classmates will see you" value="${esc(state.authDraft.name)}" required /></div>` : ""}
+            <div class="field"><label for="email">School email</label><input type="email" id="email" name="email" autocomplete="email" value="${esc(state.authDraft.email)}" required /></div>
+            <div class="field"><label for="password">Password</label><input type="password" id="password" name="password" minlength="${signup ? 8 : 6}" autocomplete="${signup ? "new-password" : "current-password"}" required /></div>
             <button class="btn primary block lg" type="submit" ${state.authBusy ? "disabled" : ""}>${state.authBusy ? '<span class="spinner"></span> Please wait' : signup ? "Create account" : "Sign in"}</button>
+            ${signup ? `<p class="help agree">By creating an account you agree to the <a href="/terms.html">Terms &amp; Privacy</a>. PrepBank only emails you about your account, like confirming your email.</p>` : ""}
           </form>
         </section>
       </main>
@@ -892,8 +921,8 @@
               <input type="text" id="class-search" placeholder="Search courses, e.g. AP Bio, Chem Honors, APUSH" value="${esc(state.classQuery)}" autocomplete="off" />
               <kbd>/</kbd>
             </label>
-            <div class="seg level-seg" role="tablist" aria-label="Course level">
-              ${LEVELS.map((l) => `<button class="${(state.classLevel || "All levels") === l ? "on" : ""}" data-action="filter-level" data-level="${esc(l)}">${esc(l)}</button>`).join("")}
+            <div class="seg level-seg" role="group" aria-label="Course level">
+              ${LEVELS.map((l) => `<button class="${(state.classLevel || "All levels") === l ? "on" : ""}" aria-pressed="${(state.classLevel || "All levels") === l}" data-action="filter-level" data-level="${esc(l)}">${esc(l)}</button>`).join("")}
             </div>
           </div>
           <div id="class-results">${classResults()}</div>
@@ -911,13 +940,13 @@
   function testRow(t, best) {
     const author = t.profiles && t.profiles.display_name;
     const fc = (t.flashcards || []).length;
-    return `<div class="test-row ${t.is_official ? "official" : "student"}" role="button" tabindex="0" data-action="open-test" data-id="${t.id}">
+    return `<div class="test-row ${t.is_official ? "official" : "student"}" data-action="open-test" data-id="${t.id}">
       <span class="tr-main">
         <span class="test-badges">
           ${t.is_official ? `<span class="badge-official">${icon("check")}Official</span>` : '<span class="badge-student">Student-made</span>'}
           ${qualityBadges(t, best)}
         </span>
-        <span class="tr-title">${esc(t.title)}</span>
+        <button class="tr-title" data-action="open-test" data-id="${t.id}">${esc(t.title)}</button>
         <span class="meta"><span class="num">${t.question_count}</span> questions${fc ? ` &middot; <span class="num">${fc}</span> flashcards` : ""}${!t.is_official && author ? ` &middot; shared by ${esc(author)}` : ""}${!t.is_official && Number.isInteger(t.quality_score) ? ` &middot; quality <span class="num">${t.quality_score}</span>` : ""}</span>
       </span>
       <span class="tr-side">${pinButton("test", t.id, true)}<span class="tr-open">Open${icon("chevron")}</span></span>
@@ -1009,7 +1038,7 @@
 
   function uploadGuide(c) {
     return `<details class="card guide" ${state.builder.material ? "" : "open"}>
-      <summary><span class="guide-icon">${icon("spark")}</span><span><strong>How to make a great test</strong><span class="help">Takes about 2 minutes. Better material = better test = more leaderboard points.</span></span></summary>
+      <summary><span class="guide-icon">${icon("book")}</span><span><strong>How to make a great test</strong><span class="help">Takes about 2 minutes. Better material = better test = more leaderboard points.</span></span></summary>
       <ol class="guide-steps">
         <li><strong>Pick one unit.</strong> Use material from a single unit of ${esc(c.name)}. Making a test for another unit? Start a new one.</li>
         <li><strong>Get your teacher's slides as a PDF.</strong> Open the slides from Canvas &rarr; in Google Slides click <em>File &rarr; Download &rarr; PDF Document</em> (in PowerPoint: <em>File &rarr; Save As &rarr; PDF</em>).</li>
@@ -1078,7 +1107,7 @@
           <div class="field"><label for="count-flash">Flashcards</label><input type="number" id="count-flash" min="0" max="40" value="${b.counts.flashcards}" /></div>
         </div>
         <div class="builder-actions">
-          <button class="btn ${admin ? "primary" : "gold"} lg" data-action="generate-test" ${b.busy ? "disabled" : ""}>${b.busy ? '<span class="spinner"></span> Writing questions&hellip;' : `${icon("spark")}${admin ? "Generate official test" : "Generate practice test"}`}</button>
+          <button class="btn ${admin ? "primary" : "gold"} lg" data-action="generate-test" ${b.busy ? "disabled" : ""}>${b.busy ? '<span class="spinner"></span> Writing questions&hellip;' : `${admin ? "Generate official test" : "Generate practice test"}`}</button>
           ${b.busy ? '<span class="help">This usually takes 15 to 40 seconds.</span>' : ""}
         </div>
         ${b.busy ? '<div class="busy-bar"><div></div></div>' : ""}
@@ -1284,10 +1313,10 @@
       </div>
       <div class="progressbar thin"><div style="width:${Math.round((done / f.cards.length) * 100)}%"></div></div>
       <div class="flashcard-wrap">
-        <button class="flashcard ${f.flipped ? "flipped" : ""} ${entering ? "fc-enter" : ""}" data-action="flip-card" aria-label="Flip card">
+        <button class="flashcard ${f.flipped ? "flipped" : ""} ${entering ? "fc-enter" : ""}" data-action="flip-card">
           <span class="fc-inner">
-            <span class="fc-face fc-front"><span class="side-label">Term</span><span class="fc-text">${esc(card.term)}</span><span class="fc-hint">Click or press space to flip</span></span>
-            <span class="fc-face fc-back"><span class="side-label">Definition</span><span class="fc-text small">${esc(card.definition)}</span></span>
+            <span class="fc-face fc-front" ${f.flipped ? 'aria-hidden="true"' : ""}><span class="side-label">Term</span><span class="fc-text">${esc(card.term)}</span><span class="fc-hint">Click or press space to flip</span></span>
+            <span class="fc-face fc-back" ${f.flipped ? "" : 'aria-hidden="true"'}><span class="side-label">Definition</span><span class="fc-text small">${esc(card.definition)}</span></span>
           </span>
         </button>
       </div>
@@ -1422,7 +1451,7 @@
   function qualityBadges(t, best) {
     if (t.is_official || !Number.isInteger(t.quality_score)) return "";
     if (best) return `<span class="badge-best">${icon("trophy")}Best in ${esc(groupLabel(t).startsWith("Unit") ? "unit" : "semester")}</span>`;
-    if (t.quality_score >= 85) return `<span class="badge-top">${icon("spark")}Top rated</span>`;
+    if (t.quality_score >= 85) return `<span class="badge-top">${icon("trophy")}Top rated</span>`;
     return "";
   }
 
@@ -1621,14 +1650,14 @@
         </section>
         <section class="card settings-card">
           <h2>Appearance</h2>
-          <div class="field"><label>Theme</label>
-            <div class="seg">
-              ${["system", "light", "dark"].map((t) => `<button class="${theme === t ? "on" : ""}" data-action="set-theme" data-theme="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}
+          <div class="field"><p class="field-name" id="theme-name">Theme</p>
+            <div class="seg" role="group" aria-labelledby="theme-name">
+              ${["system", "light", "dark"].map((t) => `<button class="${theme === t ? "on" : ""}" aria-pressed="${theme === t}" data-action="set-theme" data-theme="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}
             </div>
             <p class="help">System follows your device's light or dark mode.</p>
           </div>
-          <div class="field"><label>Accent color</label>
-            <div class="swatches">
+          <div class="field"><p class="field-name" id="accent-name">Accent color</p>
+            <div class="swatches" role="group" aria-labelledby="accent-name">
               ${ACCENTS.map((a) => `<button class="swatch ${accent === a.id ? "on" : ""}" data-action="set-accent" data-accent="${a.id}" style="--sw:${a.color}" aria-pressed="${accent === a.id}"><span></span>${a.name}</button>`).join("")}
             </div>
           </div>
@@ -1718,7 +1747,7 @@
       if (old) sb.storage.from("avatars").remove([old]);
       setToast("Profile picture updated.");
     } catch (e) {
-      setToast(e.message || "Upload failed.");
+      setToast(plainError(e, "That picture couldn't be uploaded. Try again."));
     }
     state.settingsUi.avatarBusy = false;
     render();
@@ -1811,7 +1840,7 @@
         name: f.name.value.trim(), subject: f.subject.value, level: f.level.value,
         created_by: state.profile.id, sort_order: 900,
       }).select().single().then(({ data, error }) => {
-        if (error) { setToast(error.message); return; }
+        if (error) { setToast(plainError(error, "That didn't work. Try again.")); return; }
         state.admin.classes.push(data);
         state.classes.push(data);
         setToast('Added "' + data.name + '".');
@@ -1823,7 +1852,9 @@
     if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches('[role="button"][data-action]')) { e.preventDefault(); e.target.click(); return; }
     if (state.view === "flashcards" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) {
       const act = { " ": "flip-card", ArrowRight: "flash-next", ArrowLeft: "flash-prev" }[e.key];
-      if (act) { e.preventDefault(); const b = document.querySelector(`[data-action="${act}"]`); if (b) b.click(); return; }
+      // Space on a focused button presses that button, not the card
+      const onButton = e.key === " " && document.activeElement.closest("button, a") && !document.activeElement.closest(".flashcard");
+      if (act && !onButton) { e.preventDefault(); const b = document.querySelector(`[data-action="${act}"]`); if (b) b.click(); return; }
     }
     if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
       const el = document.getElementById("class-search");
@@ -1970,10 +2001,15 @@
   // ---------------------------------------------------------------------
 
   sb.auth.onAuthStateChange((_event, session) => {
+    // Supabase repeats this event when the login refreshes or the student comes back from
+    // another tab or app. Only a different student should reload everything.
+    const sameStudent = session && state.session && state.profile && session.user.id === state.session.user.id;
     state.session = session;
+    if (sameStudent) return;
     if (session) {
       loadAfterAuth();
     } else {
+      state.profile = null;
       state.view = "auth";
       render();
     }

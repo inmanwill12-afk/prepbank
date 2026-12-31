@@ -46,7 +46,7 @@ module.exports = async (req, res) => {
     res.status(200).json({ received: true });
   } catch (e) {
     console.error(e);
-    res.status(500).json({ error: e.message }); // Stripe will retry
+    res.status(500).json({ error: "Not handled" }); // Stripe will retry
   }
 };
 

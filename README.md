@@ -70,6 +70,9 @@ The easiest path is via GitHub:
    Environment Variables** and add:
    - `ANTHROPIC_API_KEY` = the key from step 2 (mark it as a secret)
    - `ANTHROPIC_MODEL` (optional) -- see the note below
+   - `AI_DAILY_BUDGET_USD` (optional) -- about how much the whole site may spend on AI
+     in a day, default 10. It's an estimate. For a hard stop, keep auto-reload off in the
+     Claude Console's billing page, so AI stops when the prepaid credit runs out
    - `ANTHROPIC_VISION_MODEL` (optional) -- reads study guide photos, default
      `claude-opus-5-6`. Must be Claude 4.7 or later, or pictures are cut out wrong
 4. Deploy. Vercel gives you a URL like `prepbank-yourname.vercel.app` --
@@ -161,6 +164,8 @@ PrepBank used to sell a $3/month plan called PrepBank+. It isn't sold anymore, a
 
 `supabase/010_photo_study_guides.sql` adds the private table and file storage for study guides made from photos, and the study pack (practice test, key ideas, formulas) made from each one.
 
+`supabase/011_close_gaps.sql` removes leftover first-version rules that let students post tests under someone else's name or change a scored test, blocks signed-out table access, and caps how much one account can store. Run it right after upgrade 10.
+
 `api/portal.js` and `api/stripe-webhook.js` are only kept so anyone who subscribed
 before can still cancel (Settings -> Billing shows up just for them). Once Stripe has
 no active subscriptions, both files and the `STRIPE_*` variables in Vercel can be deleted.
@@ -170,7 +175,8 @@ no active subscriptions, both files and the `STRIPE_*` variables in Vercel can b
 Each student gets a set number of AI requests per day (`DAILY_LIMITS` at the top of
 `api/ai.js`): 10 generated tests, 20 quality reviews and 60 rounds of grading. Admins
 aren't limited. This needs upgrade 9 and the `SUPABASE_SERVICE_ROLE_KEY` variable in
-Vercel. Without them the AI still works, but the limit is off.
+Vercel. If either is missing, AI requests are refused, so nobody can run up a bill.
+The whole site also has a daily budget: see `AI_DAILY_BUDGET_USD` above.
 
 ## Classes
 
@@ -197,6 +203,11 @@ Vercel. Without them the AI still works, but the limit is off.
 - `supabase/schema.sql` -- database tables and the security rules that
   protect accounts and tests.
 - `config.js` -- your Supabase URL/key (public, safe to commit).
+
+- `tests/` -- clicks through the whole site with a pretend database and AI
+  (`npm test`) and measures the design (`npm run audit`).
+- `tools/video/` -- makes short vertical videos from a script file.
+- `docs/` -- the design and video rules. `.claude/skills/` -- playbooks Claude follows.
 
 If something breaks after deploying, the browser's console (right-click
 -> Inspect -> Console) and Vercel's function logs (Project -> Deployments

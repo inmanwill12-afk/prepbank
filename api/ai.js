@@ -9,7 +9,16 @@ const { getUser, adminDb } = require("./_lib");
 
 // How many AI requests each student can make per day (Dallas time), so one account
 // can't run up the bill. Counted in the database: supabase/009_free_for_everyone.sql.
+// If the count can't be checked, the request is refused: no counter means no cap.
 const DAILY_LIMITS = { generate: 10, review: 20, grade: 60, read: 15, sheet: 3, questions: 12 };
+
+// The most the whole site may spend on AI in a day, in dollars, however many accounts ask.
+// Change it with AI_DAILY_BUDGET_USD in Vercel. COST is an estimate per request in cents, so
+// real spending can differ. The hard stop is prepaid credit with auto-reload off in the Claude Console.
+const envBudget = parseFloat(process.env.AI_DAILY_BUDGET_USD);
+const DAILY_BUDGET_CENTS = (envBudget >= 0 ? envBudget : 10) * 100;
+const BUSY_WAIT_MS = Number(process.env.BUSY_WAIT_MS) || 2000; // tests shorten this
+const COST = { read: 6, sheet: 15, questions: 20, generate: 4, review: 1, grade: 2 };
 
 // Reading photos needs a model that sees at high resolution (Claude 4.7 or later): the browser
 // sizes photos for it, and older models would return picture positions that are off.
@@ -47,16 +56,13 @@ module.exports = async (req, res) => {
     return;
   }
 
-  if (DAILY_LIMITS[body.action] && !(await withinDailyLimit(user.id, body.action))) {
-    res.status(429).json({
-      error: body.action === "generate"
-        ? `You've made ${DAILY_LIMITS.generate} tests with AI today, which is the daily limit. Try again tomorrow.`
-        : body.action === "sheet" || body.action === "questions"
-        ? "You've made as many study packs as you can today. Try again tomorrow."
-        : body.action === "read"
-        ? `You've read ${DAILY_LIMITS.read} pages today, which is the daily limit. Try again tomorrow.`
-        : "You've reached today's limit for this. Try again tomorrow.",
-    });
+  if (!Object.hasOwn(DAILY_LIMITS, body.action)) {
+    res.status(400).json({ error: "Unknown action" });
+    return;
+  }
+  const refused = await checkLimits(user.id, body.action);
+  if (refused) {
+    res.status(refused.status).json({ error: refused.error });
     return;
   }
 
@@ -77,31 +83,46 @@ module.exports = async (req, res) => {
     } else if (body.action === "review") {
       const result = await reviewTest(body, apiKey, user);
       res.status(result.status || 200).json(result);
-    } else if (body.action === "grade") {
+    } else {
       const result = await gradeShortAnswers(body, apiKey);
       res.status(200).json(result);
-    } else {
-      res.status(400).json({ error: "Unknown action" });
     }
   } catch (err) {
     console.error(err);
-    res.status(502).json({ error: err.message || "AI request failed" });
+    res.status(502).json({ error: err.shown ? err.message : "The AI couldn't finish that. Try again in a minute." });
   }
 };
 
-// Counts this request against today's limit. If the counter can't be reached (for
-// example upgrade 9 hasn't been run yet), the request goes through and is logged.
-async function withinDailyLimit(userId, action) {
+// Counts this request, then checks the student's own limit and the whole site's budget.
+// Counting first means many requests at once can't slip past together.
+// Returns null when the request may go ahead.
+async function checkLimits(userId, action) {
   try {
     const ok = await adminDb("rpc/use_ai_quota", {
       method: "POST",
       body: JSON.stringify({ p_user: userId, p_action: action, p_limit: DAILY_LIMITS[action] }),
     });
-    return ok !== false;
+    if (ok !== true) return { status: 429, error: limitMessage(action) };
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date()); // YYYY-MM-DD
+    const rows = await adminDb(`ai_usage?day=eq.${day}&select=action,used&order=used.desc&limit=1000`);
+    // Refused requests are counted too, so stop at each student's limit or one person could use up everyone's budget
+    const spent = rows.reduce((sum, r) => sum + Math.min(r.used, DAILY_LIMITS[r.action] || 0) * (COST[r.action] || 0), 0);
+    if (spent > DAILY_BUDGET_CENTS || rows.length >= 1000) {
+      console.error(`AI paused for today: about $${(spent / 100).toFixed(2)} used of $${DAILY_BUDGET_CENTS / 100}`);
+      return { status: 429, error: "PrepBank's free AI is used up for today. It comes back tomorrow, and everything you've saved still works." };
+    }
+    return null;
   } catch (e) {
-    console.error("AI daily limit not enforced:", e.message);
-    return true;
+    console.error("AI is off because its limits can't be checked. Is SUPABASE_SERVICE_ROLE_KEY set, and has upgrade 9 been run?", e.message);
+    return { status: 503, error: "PrepBank's AI isn't available right now. Try again later." };
   }
+}
+
+function limitMessage(action) {
+  if (action === "generate") return `You've made ${DAILY_LIMITS.generate} tests with AI today, which is the daily limit. Try again tomorrow.`;
+  if (action === "sheet" || action === "questions") return "You've made as many study packs as you can today. Try again tomorrow.";
+  if (action === "read") return `You've read ${DAILY_LIMITS.read} pages today, which is the daily limit. Try again tomorrow.`;
+  return "You've reached today's limit for this. Try again tomorrow.";
 }
 
 function readJsonBody(req) {
@@ -121,8 +142,20 @@ function readJsonBody(req) {
   });
 }
 
+// Sends one request to Claude. When Claude says it's too busy to start (429, 503 or 529), waits a
+// few seconds and tries once more. Only once, so a bad day can't turn into a loop.
+async function claudeFetch(options, ms) {
+  const send = () => fetch("https://api.anthropic.com/v1/messages", { ...options, signal: AbortSignal.timeout(ms) });
+  const first = await send();
+  if (![429, 503, 529].includes(first.status) || first.headers.get("x-should-retry") === "false") return first;
+  const asked = Number(first.headers.get("retry-after")) * 1000;
+  if (asked > 10000) return first; // too long to keep a student waiting
+  await new Promise((r) => setTimeout(r, Math.max(asked || 0, BUSY_WAIT_MS * (1 + Math.random())))); // spread out, so everyone doesn't come back at once
+  return send();
+}
+
 async function callClaude(apiKey, system, userText, maxTokens) {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+  const resp = await claudeFetch({
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -135,7 +168,7 @@ async function callClaude(apiKey, system, userText, maxTokens) {
       system,
       messages: [{ role: "user", content: userText }],
     }),
-  });
+  }, 120000);
   if (!resp.ok) {
     const text = await resp.text().catch(() => "");
     throw new Error(`Claude API error ${resp.status}: ${text.slice(0, 300)}`);
@@ -167,6 +200,9 @@ function extractJson(text) {
   throw new Error("Could not parse the AI's response as JSON");
 }
 
+// An error whose message is written for the student. Anything else stays in the server log.
+const shown = (message) => Object.assign(new Error(message), { shown: true });
+
 function clampInt(n, min, max) {
   const v = Math.round(Number(n));
   if (!Number.isFinite(v)) return min;
@@ -174,7 +210,8 @@ function clampInt(n, min, max) {
 }
 
 async function generateQuestions(body, apiKey) {
-  const { subject, className, material, counts } = body;
+  const { material, counts } = body;
+  const subject = String(body.subject || "").slice(0, 100), className = String(body.className || "").slice(0, 200);
   const mcCount = clampInt(counts && counts.mc, 0, 25);
   // Tests max out at 45 questions (multiple choice + short answer)
   const shortCount = Math.min(clampInt(counts && counts.short, 0, 25), 45 - mcCount);
@@ -182,10 +219,10 @@ async function generateQuestions(body, apiKey) {
   const trimmedMaterial = String(material || "").slice(0, 45000);
 
   if (!trimmedMaterial.trim()) {
-    throw new Error("No study material was provided.");
+    throw shown("No study material was provided.");
   }
   if (mcCount + shortCount + flashCount === 0) {
-    throw new Error("Ask for at least one question or flashcard.");
+    throw shown("Ask for at least one question or flashcard.");
   }
 
   const system = [
@@ -227,7 +264,11 @@ async function generateQuestions(body, apiKey) {
 }
 
 async function gradeShortAnswers(body, apiKey) {
-  const pairs = Array.isArray(body.pairs) ? body.pairs.slice(0, 30) : [];
+  const pairs = Array.isArray(body.pairs) ? body.pairs.slice(0, 30).map((p) => ({
+    prompt: String((p && p.prompt) || "").slice(0, 600),
+    expectedAnswer: String((p && p.expectedAnswer) || "").slice(0, 600),
+    studentAnswer: String((p && p.studentAnswer) || "").slice(0, 1500),
+  })) : [];
   if (pairs.length === 0) return { results: [] };
 
   const system = [
@@ -319,7 +360,7 @@ async function askForJson(apiKey, system, schema, content, { maxTokens, failed, 
     headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
     request.fallbacks = "default";
   }
-  const resp = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(request) });
+  const resp = await claudeFetch({ method: "POST", headers, body: JSON.stringify(request) }, 280000);
   if (!resp.ok) {
     console.error("Claude request failed:", resp.status, (await resp.text().catch(() => "")).slice(0, 500));
     return { status: 502, error: resp.status === 429 || resp.status === 529 ? "PrepBank is busy right now. Wait a minute and try again." : failed };

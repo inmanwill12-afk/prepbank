@@ -49,8 +49,9 @@ window.createGuides = function (deps) {
   async function canvasesFrom(file, room) {
     if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
       if (!window.pdfjsLib) throw new Error("The PDF reader didn't load. Refresh the page and try again.");
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
-      const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.js";
+      // isEvalSupported: false stops a booby-trapped PDF from running code as the student (CVE-2024-4367)
+      const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
       const out = [];
       for (let i = 1; i <= Math.min(pdf.numPages, room); i++) {
         const page = await pdf.getPage(i);
@@ -315,7 +316,7 @@ window.createGuides = function (deps) {
         </label>
       </section>
       <section><h2>Your study guides</h2>
-        ${!g.listLoaded ? `<p class="help">Loading</p>` : g.listError ? `<p class="help">Your saved guides couldn't be loaded. Refresh the page to try again.</p>` : items ? `<div class="guide-cards">${items}</div>` : `<p class="help">Guides you make are saved here. Only you can see them.</p>`}
+        ${!g.listLoaded ? `<div class="skeleton-list" role="status" aria-label="Loading your guides"><div class="skeleton"></div><div class="skeleton"></div></div>` : g.listError ? `<p class="help">Your saved guides couldn't be loaded. Refresh the page to try again.</p>` : items ? `<div class="guide-cards">${items}</div>` : `<p class="help">Guides you make are saved here. Only you can see them.</p>`}
       </section></div>`;
   }
 
