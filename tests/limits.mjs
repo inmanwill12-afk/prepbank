@@ -3,13 +3,13 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
-Object.assign(process.env, { ANTHROPIC_API_KEY: "test", SUPABASE_URL: "http://db.test", SUPABASE_ANON_KEY: "test", SUPABASE_SERVICE_ROLE_KEY: "test", AI_DAILY_BUDGET_USD: "1" });
+Object.assign(process.env, { ANTHROPIC_API_KEY: "test", SUPABASE_URL: "http://db.test", SUPABASE_ANON_KEY: "test", SUPABASE_SERVICE_ROLE_KEY: "test", AI_DAILY_BUDGET_USD: "1", BUSY_WAIT_MS: "5" });
 const handler = createRequire(import.meta.url)("../api/ai.js");
 let world;
 globalThis.fetch = async (url, opts = {}) => {
   const reply = (data, status = 200) => new Response(JSON.stringify(data), { status });
   url = String(url);
-  if (url.includes("anthropic.com")) { world.claude.push(JSON.parse(opts.body)); return world.claudeDown ? reply({ error: { message: "secret detail" } }, 500) : reply({ content: [{ type: "text", text: '{"results":[]}' }], stop_reason: "end_turn" }); }
+  if (url.includes("anthropic.com")) { world.claude.push(JSON.parse(opts.body)); if (world.busy-- > 0) return reply({}, 529); return world.claudeDown ? reply({ error: { message: "secret detail" } }, 500) : reply({ content: [{ type: "text", text: '{"results":[]}' }], stop_reason: "end_turn" }); }
   if (url.includes("/auth/v1/user")) return world.signedOut ? reply({}, 401) : reply({ id: "11111111-1111-4111-8111-111111111111" });
   if (url.includes("use_ai_quota")) { world.counted++; return world.dbDown ? reply({ message: "no" }, 500) : reply(world.underLimit); }
   if (url.includes("/ai_usage")) return reply(world.usage);
@@ -17,7 +17,7 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 console.error = () => {};
 async function ask(set = {}, body = {}) {
-  world = { claude: [], counted: 0, underLimit: true, usage: [], ...set };
+  world = { claude: [], counted: 0, busy: 0, underLimit: true, usage: [], ...set };
   const res = { status(c) { this.code = c; return this; }, json(d) { this.data = d; return this; }, setHeader() {}, end() {} };
   const text = JSON.stringify({ action: "grade", pairs: [{ prompt: "p", expectedAnswer: "a", studentAnswer: "x".repeat(100000) }], ...body });
   await handler(Object.assign(Readable.from([text]), { method: "POST", headers: { authorization: "Bearer x" } }), res);
@@ -34,6 +34,12 @@ r = await ask({ usage: Array(10).fill({ action: "sheet", used: 3 }) }); check("A
 r = await ask({ usage: [{ action: "sheet", used: 100000 }] }); check("AI: refused requests don't eat everyone's budget", r.code === 200, r);
 for (const action of ["nope", "constructor"]) { r = await ask({}, { action }); check(`AI: unknown action "${action}" is refused for free`, r.code === 400 && r.error === "Unknown action" && !r.calls && !r.counted, r); }
 r = await ask({ claudeDown: true }); check("AI: an error isn't retried in a loop or shown raw", r.calls === 1 && !/secret/.test(r.error), r);
+r = await ask({ busy: 1 }); check("AI: tries once more when Claude is busy", r.code === 200 && r.calls === 2 && r.counted === 1, r);
+r = await ask({ busy: 99 }); check("AI: gives up after one more try", r.code === 502 && r.calls === 2, r);
+const health = createRequire(import.meta.url)("../api/health.js");
+const pulse = async (set) => { world = { usage: [], ...set }; let out; await health({}, { setHeader() {}, status() { return this; }, json(d) { out = d; } }); return out; };
+r = await pulse({}); check("health: says ok when everything is connected", r.ok === true, r);
+delete process.env.SUPABASE_SERVICE_ROLE_KEY; r = await pulse({}); check("health: names a missing key", !r.ok && /SERVICE_ROLE_KEY is missing/.test(r.problems[0]), r);
 // Security settings that are easy to undo by accident
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 for (const f of ["app.js", "guides.js"]) check(`security: ${f} opens PDFs without letting them run code`, (read(f).match(/getDocument\(/g) || []).length === (read(f).match(/isEvalSupported: false/g) || []).length - (read(f).match(/\/\/ isEvalSupported: false/g) || []).length, f);

@@ -22,3 +22,15 @@ The 16 checks from [a reel will picked](https://www.instagram.com/reel/DhjVEyFJ8
 | Full security check | `npm test`, `npm run test:db`, and Supabase's security advisor. |
 
 `vercel.json` also tells browsers to run scripts only from PrepBank itself. A new outside service has to be added there.
+
+## Keeping it running
+From [a reel listing about 100 engineering terms](https://www.instagram.com/reel/DeeR2JyNrx-/). Most only matter for sites with whole teams and millions of visitors. These ones fit PrepBank:
+
+- **Rate limits and timeouts:** `api/ai.js`. **Retries:** once, when Claude says it's busy, never in a loop.
+- **Health check:** `/api/health` says if the database or a key is missing. `.github/workflows/watch-site.yml` asks it every 6 hours once it's on `main`.
+- **Caching:** `vercel.json` lets browsers keep `vendor/` and `img/` for a day. Rename a file when it must change at once.
+- **Indexes:** in `supabase/011_close_gaps.sql`.
+- **Rollback:** in Vercel, Deployments, pick the last good one, then Instant Rollback.
+
+Don't add Kubernetes, queues, sharding, microservices or extra regions. Vercel and Supabase already do the parts PrepBank needs.
+This repository is public, so never put backups or student data in it.

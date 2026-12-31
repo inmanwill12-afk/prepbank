@@ -17,6 +17,7 @@ const DAILY_LIMITS = { generate: 10, review: 20, grade: 60, read: 15, sheet: 3, 
 // real spending can differ. The hard stop is prepaid credit with auto-reload off in the Claude Console.
 const envBudget = parseFloat(process.env.AI_DAILY_BUDGET_USD);
 const DAILY_BUDGET_CENTS = (envBudget >= 0 ? envBudget : 10) * 100;
+const BUSY_WAIT_MS = Number(process.env.BUSY_WAIT_MS) || 2000; // tests shorten this
 const COST = { read: 6, sheet: 15, questions: 20, generate: 4, review: 1, grade: 2 };
 
 // Reading photos needs a model that sees at high resolution (Claude 4.7 or later): the browser
@@ -141,8 +142,20 @@ function readJsonBody(req) {
   });
 }
 
+// Sends one request to Claude. When Claude says it's too busy to start (429, 503 or 529), waits a
+// few seconds and tries once more. Only once, so a bad day can't turn into a loop.
+async function claudeFetch(options, ms) {
+  const send = () => fetch("https://api.anthropic.com/v1/messages", { ...options, signal: AbortSignal.timeout(ms) });
+  const first = await send();
+  if (![429, 503, 529].includes(first.status) || first.headers.get("x-should-retry") === "false") return first;
+  const asked = Number(first.headers.get("retry-after")) * 1000;
+  if (asked > 10000) return first; // too long to keep a student waiting
+  await new Promise((r) => setTimeout(r, Math.max(asked || 0, BUSY_WAIT_MS * (1 + Math.random())))); // spread out, so everyone doesn't come back at once
+  return send();
+}
+
 async function callClaude(apiKey, system, userText, maxTokens) {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+  const resp = await claudeFetch({
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -155,8 +168,7 @@ async function callClaude(apiKey, system, userText, maxTokens) {
       system,
       messages: [{ role: "user", content: userText }],
     }),
-    signal: AbortSignal.timeout(120000),
-  });
+  }, 120000);
   if (!resp.ok) {
     const text = await resp.text().catch(() => "");
     throw new Error(`Claude API error ${resp.status}: ${text.slice(0, 300)}`);
@@ -348,7 +360,7 @@ async function askForJson(apiKey, system, schema, content, { maxTokens, failed, 
     headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
     request.fallbacks = "default";
   }
-  const resp = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(request), signal: AbortSignal.timeout(280000) });
+  const resp = await claudeFetch({ method: "POST", headers, body: JSON.stringify(request) }, 280000);
   if (!resp.ok) {
     console.error("Claude request failed:", resp.status, (await resp.text().catch(() => "")).slice(0, 500));
     return { status: 502, error: resp.status === 429 || resp.status === 529 ? "PrepBank is busy right now. Wait a minute and try again." : failed };

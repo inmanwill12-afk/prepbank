@@ -75,6 +75,12 @@ drop policy if exists "file cap" on storage.objects;
 create policy "file cap" on storage.objects as restrictive for insert to authenticated
   with check (public.room_for_file(bucket_id));
 
+-- 5) Indexes for the lookups the site makes most, so pages stay quick as tests and scores add up
+create index if not exists attempts_by_user on public.attempts (user_id, completed_at desc);
+create index if not exists attempts_by_test on public.attempts (test_id);
+create index if not exists tests_by_class on public.tests (class_id);
+create index if not exists tests_by_author on public.tests (created_by, created_at desc);
+
 -- Every table should say rls = true
 select c.relname as table_name, c.relrowsecurity as rls,
        (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as rules
