@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import crypto from "node:crypto";
-import { seed, pageAnswer } from "./data.mjs";
+import { seed, pageAnswer, PACK } from "./data.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.resolve(HERE, "../..");
@@ -141,6 +141,8 @@ export async function startServer({ port = 0 } = {}) {
     if (b.action === "read") return send(200, pageAnswer(b.width, b.height));
     if (b.action === "grade") return send(200, { results: b.pairs.map((p) => ({ isCorrect: p.studentAnswer.toLowerCase().includes(p.expectedAnswer.toLowerCase()), feedback: "Checked by the stand-in." })) });
     if (b.action === "generate") return send(200, { detectedUnit: 2, mc: world.db.tests[0].questions.filter((q) => q.type === "mc").slice(0, b.counts.mc), short: [], flashcards: world.db.tests[0].flashcards.slice(0, b.counts.flashcards) });
+    if (b.action === "sheet") return send(200, PACK.sheet);
+    if (b.action === "questions") return send(200, { questions: PACK.questions });
     if (b.action === "review") return send(200, { score: 88, note: "Clear questions." });
     send(400, { error: "Unknown action" });
   }

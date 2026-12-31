@@ -13,6 +13,6 @@ module.exports = async (req, res) => {
     res.status(200).json({ url: portal.url });
   } catch (e) {
     console.error(e);
-    res.status(500).json({ error: e.message || "Couldn't open billing." });
+    res.status(500).json({ error: "Couldn't open billing. Try again in a minute." });
   }
 };

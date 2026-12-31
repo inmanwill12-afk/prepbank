@@ -7,7 +7,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { startServer } from "./lib/server.mjs";
 import { STUDENT, GUIDE, PAPER, PICTURE, samplePhoto, samplePdf } from "./lib/data.mjs";
 
-const OUT = new URL("./out/checks/", import.meta.url).pathname;
+const OUT = process.env.OUT_DIR || new URL("./out/checks/", import.meta.url).pathname; // must end in /
 const words = process.argv.slice(2).filter((a) => !a.startsWith("--")).map((a) => a.toLowerCase());
 const SCREENS = { phone: { ...devices["iPhone 13"], defaultBrowserType: undefined }, laptop: { viewport: { width: 1280, height: 800 } } };
 
@@ -34,6 +34,10 @@ const saved = (p) => p.waitForFunction(() => document.querySelector(".guide-stat
 async function makeGuide(p) { await signIn(p); await upload(p); await saved(p); }
 const openClass = async (p, name) => { await act(p, "nav-browse").click(); await p.locator(".class-row", { hasText: name }).click(); };
 const openTest = async (p) => { await openClass(p, "AP Biology"); await p.locator(".test-row").first().click(); };
+async function tabTo(p, sel) {
+  for (let i = 0; i < 60; i++) { if (await p.evaluate((s) => document.activeElement.matches(s), sel)) return; await p.keyboard.press("Tab"); }
+  throw new Error(`Tab never reached ${sel}`);
+}
 const plain = (t) => t.replace(/\*\*/g, "");
 
 async function sheetText(p, n = 0) {
@@ -160,6 +164,36 @@ const CHECKS = {
   "settings: dark mode sticks": async (p) => {
     await signIn(p); await act(p, "nav-settings").click(); await p.click('[data-theme="dark"][data-action]'); await p.waitForTimeout(150); await p.reload(); await p.waitForSelector(".topbar");
     same(await p.evaluate(() => document.documentElement.dataset.theme), "dark", "Went back to light");
+  },
+  "pack: practice questions to a score": async (p) => {
+    await makeGuide(p); await p.click('[data-tab="practice"]'); await act(p, "pack-make").click(); await act(p, "pack-start").click();
+    await p.locator(".choice").nth(1).click(); await act(p, "pack-next").click(); await act(p, "pack-reveal").click(); await p.click('[data-action="pack-mark"][data-right="1"]');
+    ok(/2 of 2/.test(await p.textContent(".pack-result h2")), "Wrong score");
+  },
+  "AI limit: the message reaches the student": async (p) => {
+    await signIn(p); world.ai.queue.push({ status: 429, json: { error: "PrepBank's free AI is used up for today." } }); await upload(p);
+    await p.getByText("used up for today").first().waitFor();
+  },
+  "keyboard: a whole test without a mouse": async (p) => {
+    await signIn(p); await openClass(p, "AP Biology");
+    const press = async (sel) => { await tabTo(p, sel); await p.keyboard.press("Enter"); };
+    await p.locator(".test-row").waitFor(); await press("button.tr-title"); await press('[data-action="start-study"]');
+    await press('.choice[data-index="1"], .choice:nth-of-type(2)'); await press('[data-action="quiz-check"]'); await p.waitForSelector(".feedback");
+    const spot = await p.evaluate(() => !!document.activeElement.closest("main"));
+    ok(spot, "Checking an answer sent the keyboard back to the top of the page"); await press('[data-action="quiz-next"]');
+    ok(await p.evaluate(() => !!document.activeElement.closest("main")), "The next question didn't take the keyboard with it");
+  },
+  "keyboard: a button keeps focus after it redraws the page": async (p) => {
+    await signIn(p); await act(p, "nav-settings").click(); await p.focus('[data-action="set-theme"][data-theme="dark"]'); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+    same(await p.evaluate(() => document.activeElement.dataset.theme), "dark", "Focus was lost");
+  },
+  "keyboard: space presses the focused button, not the flashcard": async (p) => {
+    await signIn(p); await openTest(p); await act(p, "start-flashcards").click(); await act(p, "close-flashcards").focus(); await p.keyboard.press("Space");
+    await p.waitForFunction(() => !document.querySelector(".flashcard"));
+  },
+  "keyboard: skip link goes past the menu": async (p) => {
+    await signIn(p); await p.focus(".skip"); await p.keyboard.press("Enter"); await p.keyboard.press("Tab");
+    ok(await p.evaluate(() => !!document.activeElement.closest("main")), "Still in the menu");
   },
   "sign out": async (p) => { await signIn(p); await act(p, "nav-settings").click(); await act(p, "signout").click(); await p.waitForSelector("#auth-form"); },
 };

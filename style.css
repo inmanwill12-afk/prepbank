@@ -131,6 +131,11 @@ img { max-width: 100%; }
 .center { text-align: center; display: flex; justify-content: center; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
 
+[tabindex="-1"]:focus { outline: none; }
+.skip { position: absolute; left: 1rem; top: -4rem; z-index: 50; background: var(--surface); padding: 0.7rem 1rem; border-radius: 8px; font-weight: 700; }
+.skip:focus { top: 0.5rem; }
+.agree { margin-top: 0.9rem; }
+
 /* ---------- Shell ---------- */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 .topbar {
@@ -221,7 +226,7 @@ main.wide { max-width: 1160px; }
 .page-head.row { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
 
 /* ---------- Forms ---------- */
-label { display: block; font-weight: 650; font-size: 0.86rem; margin-bottom: 0.35rem; }
+label, .field-name { display: block; font-weight: 650; font-size: 0.86rem; margin-bottom: 0.35rem; }
 .field { margin-bottom: 1rem; }
 .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 input[type="text"], input[type="email"], input[type="password"], input[type="number"], select, textarea {
@@ -692,6 +697,7 @@ main.view-enter .catalog-group:nth-child(n+4) { animation-delay: 0.18s; }
 .pin-btn.compact.on { background: var(--brand-soft); }
 .tr-side { display: inline-flex; align-items: center; gap: 0.6rem; flex: none; }
 .test-row { cursor: pointer; }
+button.tr-title { background: none; border: 0; padding: 0.15rem 0; margin: 0; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; min-height: 24px; }
 .head-actions, .title-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .title-row { justify-content: space-between; }
 .pinned { margin-bottom: 1.25rem; }

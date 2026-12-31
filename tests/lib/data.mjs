@@ -40,6 +40,14 @@ export const GUIDE = {
     ["paragraph", "Plant cells have a _____ but animal cells don't."],
   ],
 };
+// What the AI sends back for that page's study pack. Numbers like "0-3" point at page 0, line 3.
+export const PACK = {
+  sheet: { units: [{ name: "Cell structure", ideas: ["Each organelle has one main job."], formulas: [{ rule: "Surface area ÷ volume", example: "6 ÷ 1 = 6" }] }], missing: ["No answer key was found."] },
+  questions: [
+    { number: "1", unit: 0, kind: "choice", prompt: [{ block: "0-1", text: "" }], choices: [{ block: "0-3", text: "" }, { block: "0-4", text: "" }], correct: [1], answer: "", why: "Mitochondria make ATP.", note: "" },
+    { number: "2", unit: 0, kind: "written", prompt: [{ block: "0-9", text: "" }], choices: [], correct: [], answer: "cell wall", why: "Only plant cells have one.", note: "" },
+  ],
+};
 export const PAPER = { w: 1200, h: 1600 };
 export const PICTURE = { x: 230, y: 800, w: 740, h: 430 }; // where the diagram sits on the sample photo
 

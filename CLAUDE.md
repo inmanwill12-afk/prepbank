@@ -9,6 +9,6 @@ Free study site for HPHS students: photos of a study guide in, the same guide ba
 - Never put a secret key in anything the browser loads. The two values in `config.js` are public on purpose.
 - Text on screen is short and plain. Say what happened and what to do next.
 
-Before a pull request that touches the site: `cd tests && npm install && npm test && npm run audit`. Add a check for every bug you fix.
+Before a pull request that touches the site: `cd tests && npm install && npm test && npm run audit`, plus `npm run test:db` if you touched `supabase/`. Add a check for every bug you fix.
 
 Playbooks: `.claude/skills/check-site`, `review-design`, `make-video`.

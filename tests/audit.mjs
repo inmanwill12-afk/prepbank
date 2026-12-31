@@ -6,6 +6,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { startServer } from "./lib/server.mjs";
 import { STUDENT, samplePhoto } from "./lib/data.mjs";
 
+const AXE = new URL("./node_modules/axe-core/axe.min.js", import.meta.url).pathname;
 const OUT = new URL("./out/audit/", import.meta.url).pathname;
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch(), server = await startServer();
@@ -20,10 +21,15 @@ const VISITS = [
   ["a guide", async (p) => { await p.setInputFiles("#guide-files", photo); await p.waitForFunction(() => document.querySelector(".guide-status")?.textContent === "Saved"); }],
   ["guide with photo", async (p) => { await click(p, "guide-photos"); }],
   ["guide editing", async (p) => { await click(p, "guide-edit"); }],
-  ["classes", async (p) => { await click(p, "guide-cancel-edits"); await click(p, "nav-browse"); await p.waitForSelector(".class-row"); }],
+  ["study pack", async (p) => { await click(p, "guide-cancel-edits"); await p.click('[data-tab="practice"]'); await click(p, "pack-make"); await p.waitForSelector('[data-action="pack-start"]'); }],
+  ["pack question", async (p) => { await click(p, "pack-start"); await p.locator(".choice").nth(0).click(); await p.waitForSelector(".feedback"); }],
+  ["pack score", async (p) => { await click(p, "pack-next"); await click(p, "pack-next"); await p.waitForSelector(".pack-result"); }],
+  ["key ideas", async (p) => { await click(p, "pack-exit"); await p.click('[data-tab="ideas"]'); await p.waitForSelector(".pack-sheet"); }],
+  ["classes", async (p) => { await click(p, "nav-browse"); await p.waitForSelector(".class-row"); }],
   ["a class", async (p) => { await p.locator(".class-row").first().click(); await p.waitForSelector(".test-row"); }],
   ["a test", async (p) => { await p.locator(".test-row").first().click(); }],
-  ["question", async (p) => { await click(p, "start-study"); await p.locator(".choice").nth(0).click(); await click(p, "quiz-check"); }],
+  ["flashcards", async (p) => { await click(p, "start-flashcards"); await p.waitForSelector(".flashcard"); }],
+  ["question", async (p) => { await click(p, "close-flashcards"); await click(p, "start-study"); await p.locator(".choice").nth(0).click(); await click(p, "quiz-check"); }],
   ["my tests", async (p) => { await click(p, "nav-mytests"); await p.waitForSelector(".stats"); }],
   ["leaderboard", async (p) => { await click(p, "nav-leaderboard"); await p.waitForSelector(".lb-row"); }],
   ["settings", async (p) => { await click(p, "nav-settings"); await p.waitForSelector(".settings"); }],
@@ -77,11 +83,14 @@ for (const [mode, options] of Object.entries({
 })) {
   server.reset();
   const context = await browser.newContext({ ...options, reducedMotion: "reduce" }), p = await context.newPage();
+  await p.addInitScript({ path: AXE });
   p.setDefaultTimeout(12000);
   await p.goto(server.url); await p.waitForSelector("#auth-form");
   for (const [screen, go] of VISITS) {
     await go(p); await p.waitForTimeout(500);
     const problems = await p.evaluate(measure);
+    const axe = await p.evaluate(() => window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"], resultTypes: ["violations"] }));
+    for (const v of axe.violations) for (const n of v.nodes.slice(0, 3)) problems.push({ must: !v.tags.includes("best-practice"), rule: "accessibility " + v.id, spot: n.target.join(" ").slice(0, 80), label: v.help, detail: (n.any[0] || n.all[0] || n.none[0] || {}).message || "" });
     const y = await p.evaluate(() => scrollY);
     if (y > 0 && screen === "study guides") problems.push({ must: true, rule: "new screens start at the top", spot: "page", label: screen, detail: `opened ${y}px down` });
     for (const f of problems) {

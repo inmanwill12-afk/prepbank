@@ -679,12 +679,29 @@
       state.view === "quiz" && state.quiz ? state.quiz.index : "", state.view === "build" && state.builder.generated ? "preview" : ""].join("|");
   }
 
+  const focusKey = (el) => el.id || (el.dataset.action ? JSON.stringify(el.dataset) : null);
+
   function render() {
     const app = document.getElementById("app");
     const key = viewKey();
     const entering = key !== lastViewKey;
     lastViewKey = key;
+    const active = document.activeElement, hadFocus = active !== document.body && app.contains(active);
+    const spot = hadFocus ? focusKey(active) : null;
+    const caret = hadFocus && active.selectionStart !== undefined && active.type !== "email" && active.type !== "number" ? [active.selectionStart, active.selectionEnd] : null;
     app.innerHTML = shell(entering);
+    // Redrawing the page removes the button or box someone was using. Put keyboard users back
+    // where they were, or at the heading of a new screen, so Tab doesn't restart at the top.
+    if (hadFocus) {
+      const same = !entering && spot && [...app.querySelectorAll("button, a, input, select, textarea, [tabindex]")].find((el) => !el.disabled && focusKey(el) === spot);
+      const target = same || ["main .feedback", "main .q-prompt", "main .pack-prompt", "main h1", "main h2", "main"].map((s) => app.querySelector(s)).find(Boolean);
+      if (target) {
+        if (!same) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+        if (same && caret && caret[0] !== null) try { target.setSelectionRange(...caret); } catch (e) { /* not a text box */ }
+      }
+    }
+    app.querySelectorAll(".error-box").forEach((el) => el.setAttribute("role", "alert")); // screen readers say errors out loud
     if (entering) window.scrollTo(0, 0); // a new screen starts at the top, not where the last one was scrolled
     attachDynamicListeners();
     afterRender(entering);
@@ -722,7 +739,7 @@
     const nav = `
       <header class="topbar"><div class="topbar-inner">
         <a href="#" class="brand" data-action="nav-guides">${brandMark()}<span>PrepBank</span></a>
-        <nav class="topnav">
+        <nav class="topnav" aria-label="Main">
           <button data-action="nav-guides" class="${["guides", "guide"].includes(state.view) ? "active" : ""}">Study guides</button>
           <button data-action="nav-browse" class="${["browse", "class", "build", "test", "quiz", "review", "flashcards"].includes(state.view) ? "active" : ""}">Classes</button>
           <button data-action="nav-mytests" class="${state.view === "mytests" ? "active" : ""}">My tests</button>
@@ -751,7 +768,7 @@
       default: body = skeletonRows();
     }
     const wide = ["browse", "admin", "settings", "guides", "guide"].includes(state.view);
-    return `<div class="shell">${nav}<main class="${wide ? "wide" : ""} ${entering ? "view-enter" : ""}">${body}</main>${footer()}</div>`;
+    return `<div class="shell"><a class="skip" href="#content">Skip to the page</a>${nav}<main id="content" tabindex="-1" class="${wide ? "wide" : ""} ${entering ? "view-enter" : ""}">${body}</main>${footer()}</div>`;
   }
 
   function skeletonRows() {
@@ -766,7 +783,7 @@
     const signup = state.authMode === "signup";
     return `<div class="shell auth-shell">
       <header class="topbar"><div class="topbar-inner"><span class="brand">${brandMark()}<span>PrepBank</span></span></div></header>
-      <main class="auth-main ${entering ? "view-enter" : ""}">
+      <main id="content" class="auth-main ${entering ? "view-enter" : ""}">
         <section class="auth-hero">
           <h1>Snap your study guide. Get it back word for word.</h1>
           <p class="lede">Take photos of any study guide and PrepBank gives you a clean copy with all the text and every picture, ready to read, fix or print.</p>
@@ -778,9 +795,9 @@
           </ul>
         </section>
         <section class="card auth-card">
-          <div class="seg seg-full" role="tablist">
-            <button class="${!signup ? "on" : ""}" data-action="auth-tab-signin" role="tab">Sign in</button>
-            <button class="${signup ? "on" : ""}" data-action="auth-tab-signup" role="tab">Create account</button>
+          <div class="seg seg-full" role="group" aria-label="Sign in or create an account">
+            <button class="${!signup ? "on" : ""}" data-action="auth-tab-signin" aria-pressed="${!signup}">Sign in</button>
+            <button class="${signup ? "on" : ""}" data-action="auth-tab-signup" aria-pressed="${signup}">Create account</button>
           </div>
           <h2>${signup ? "Create your account" : "Welcome back"}</h2>
           ${state.authError ? `<div class="error-box">${esc(state.authError)}</div>` : ""}
@@ -789,6 +806,7 @@
             <div class="field"><label for="email">School email</label><input type="email" id="email" name="email" autocomplete="email" value="${esc(state.authDraft.email)}" required /></div>
             <div class="field"><label for="password">Password</label><input type="password" id="password" name="password" minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" required /></div>
             <button class="btn primary block lg" type="submit" ${state.authBusy ? "disabled" : ""}>${state.authBusy ? '<span class="spinner"></span> Please wait' : signup ? "Create account" : "Sign in"}</button>
+            ${signup ? `<p class="help agree">By creating an account you agree to the <a href="/terms.html">Terms &amp; Privacy</a>. PrepBank only emails you about your account, like confirming your email.</p>` : ""}
           </form>
         </section>
       </main>
@@ -896,8 +914,8 @@
               <input type="text" id="class-search" placeholder="Search courses, e.g. AP Bio, Chem Honors, APUSH" value="${esc(state.classQuery)}" autocomplete="off" />
               <kbd>/</kbd>
             </label>
-            <div class="seg level-seg" role="tablist" aria-label="Course level">
-              ${LEVELS.map((l) => `<button class="${(state.classLevel || "All levels") === l ? "on" : ""}" data-action="filter-level" data-level="${esc(l)}">${esc(l)}</button>`).join("")}
+            <div class="seg level-seg" role="group" aria-label="Course level">
+              ${LEVELS.map((l) => `<button class="${(state.classLevel || "All levels") === l ? "on" : ""}" aria-pressed="${(state.classLevel || "All levels") === l}" data-action="filter-level" data-level="${esc(l)}">${esc(l)}</button>`).join("")}
             </div>
           </div>
           <div id="class-results">${classResults()}</div>
@@ -915,13 +933,13 @@
   function testRow(t, best) {
     const author = t.profiles && t.profiles.display_name;
     const fc = (t.flashcards || []).length;
-    return `<div class="test-row ${t.is_official ? "official" : "student"}" role="button" tabindex="0" data-action="open-test" data-id="${t.id}">
+    return `<div class="test-row ${t.is_official ? "official" : "student"}" data-action="open-test" data-id="${t.id}">
       <span class="tr-main">
         <span class="test-badges">
           ${t.is_official ? `<span class="badge-official">${icon("check")}Official</span>` : '<span class="badge-student">Student-made</span>'}
           ${qualityBadges(t, best)}
         </span>
-        <span class="tr-title">${esc(t.title)}</span>
+        <button class="tr-title" data-action="open-test" data-id="${t.id}">${esc(t.title)}</button>
         <span class="meta"><span class="num">${t.question_count}</span> questions${fc ? ` &middot; <span class="num">${fc}</span> flashcards` : ""}${!t.is_official && author ? ` &middot; shared by ${esc(author)}` : ""}${!t.is_official && Number.isInteger(t.quality_score) ? ` &middot; quality <span class="num">${t.quality_score}</span>` : ""}</span>
       </span>
       <span class="tr-side">${pinButton("test", t.id, true)}<span class="tr-open">Open${icon("chevron")}</span></span>
@@ -1288,10 +1306,10 @@
       </div>
       <div class="progressbar thin"><div style="width:${Math.round((done / f.cards.length) * 100)}%"></div></div>
       <div class="flashcard-wrap">
-        <button class="flashcard ${f.flipped ? "flipped" : ""} ${entering ? "fc-enter" : ""}" data-action="flip-card" aria-label="Flip card">
+        <button class="flashcard ${f.flipped ? "flipped" : ""} ${entering ? "fc-enter" : ""}" data-action="flip-card">
           <span class="fc-inner">
-            <span class="fc-face fc-front"><span class="side-label">Term</span><span class="fc-text">${esc(card.term)}</span><span class="fc-hint">Click or press space to flip</span></span>
-            <span class="fc-face fc-back"><span class="side-label">Definition</span><span class="fc-text small">${esc(card.definition)}</span></span>
+            <span class="fc-face fc-front" ${f.flipped ? 'aria-hidden="true"' : ""}><span class="side-label">Term</span><span class="fc-text">${esc(card.term)}</span><span class="fc-hint">Click or press space to flip</span></span>
+            <span class="fc-face fc-back" ${f.flipped ? "" : 'aria-hidden="true"'}><span class="side-label">Definition</span><span class="fc-text small">${esc(card.definition)}</span></span>
           </span>
         </button>
       </div>
@@ -1625,14 +1643,14 @@
         </section>
         <section class="card settings-card">
           <h2>Appearance</h2>
-          <div class="field"><label>Theme</label>
-            <div class="seg">
-              ${["system", "light", "dark"].map((t) => `<button class="${theme === t ? "on" : ""}" data-action="set-theme" data-theme="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}
+          <div class="field"><p class="field-name" id="theme-name">Theme</p>
+            <div class="seg" role="group" aria-labelledby="theme-name">
+              ${["system", "light", "dark"].map((t) => `<button class="${theme === t ? "on" : ""}" aria-pressed="${theme === t}" data-action="set-theme" data-theme="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}
             </div>
             <p class="help">System follows your device's light or dark mode.</p>
           </div>
-          <div class="field"><label>Accent color</label>
-            <div class="swatches">
+          <div class="field"><p class="field-name" id="accent-name">Accent color</p>
+            <div class="swatches" role="group" aria-labelledby="accent-name">
               ${ACCENTS.map((a) => `<button class="swatch ${accent === a.id ? "on" : ""}" data-action="set-accent" data-accent="${a.id}" style="--sw:${a.color}" aria-pressed="${accent === a.id}"><span></span>${a.name}</button>`).join("")}
             </div>
           </div>
@@ -1827,7 +1845,9 @@
     if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches('[role="button"][data-action]')) { e.preventDefault(); e.target.click(); return; }
     if (state.view === "flashcards" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) {
       const act = { " ": "flip-card", ArrowRight: "flash-next", ArrowLeft: "flash-prev" }[e.key];
-      if (act) { e.preventDefault(); const b = document.querySelector(`[data-action="${act}"]`); if (b) b.click(); return; }
+      // Space on a focused button presses that button, not the card
+      const onButton = e.key === " " && document.activeElement.closest("button, a") && !document.activeElement.closest(".flashcard");
+      if (act && !onButton) { e.preventDefault(); const b = document.querySelector(`[data-action="${act}"]`); if (b) b.click(); return; }
     }
     if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
       const el = document.getElementById("class-search");

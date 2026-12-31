@@ -70,6 +70,9 @@ The easiest path is via GitHub:
    Environment Variables** and add:
    - `ANTHROPIC_API_KEY` = the key from step 2 (mark it as a secret)
    - `ANTHROPIC_MODEL` (optional) -- see the note below
+   - `AI_DAILY_BUDGET_USD` (optional) -- about how much the whole site may spend on AI
+     in a day, default 10. It's an estimate. For a hard stop, keep auto-reload off in the
+     Claude Console's billing page, so AI stops when the prepaid credit runs out
    - `ANTHROPIC_VISION_MODEL` (optional) -- reads study guide photos, default
      `claude-opus-5-6`. Must be Claude 4.7 or later, or pictures are cut out wrong
 4. Deploy. Vercel gives you a URL like `prepbank-yourname.vercel.app` --
@@ -160,6 +163,8 @@ PrepBank used to sell a $3/month plan called PrepBank+. It isn't sold anymore, a
 `supabase/009_free_for_everyone.sql` opens every test to every signed-in student.
 
 `supabase/010_photo_study_guides.sql` adds the private table and file storage for study guides made from photos, and the study pack (practice test, key ideas, formulas) made from each one.
+
+`supabase/011_close_gaps.sql` removes leftover first-version rules that let students post tests under someone else's name or change a scored test, blocks signed-out table access, and caps how much one account can store. Run it right after upgrade 10.
 
 `api/portal.js` and `api/stripe-webhook.js` are only kept so anyone who subscribed
 before can still cancel (Settings -> Billing shows up just for them). Once Stripe has

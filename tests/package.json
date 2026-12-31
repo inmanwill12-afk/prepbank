@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node run.mjs",
+    "test": "node limits.mjs && node run.mjs",
+    "test:db": "node db.mjs",
     "audit": "node audit.mjs",
     "demo": "node lib/server.mjs"
   },
@@ -12,6 +13,7 @@
     "@fontsource-variable/hanken-grotesk": "6.0.2",
     "@fontsource-variable/jetbrains-mono": "6.0.2",
     "@supabase/supabase-js": "2.121.0",
+    "axe-core": "4.14.1",
     "pdfjs-dist": "2.16.105",
     "playwright": "1.63.0"
   }
